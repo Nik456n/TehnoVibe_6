@@ -1,0 +1,29 @@
+{
+  "insurer": "АО «СеверПолис»",
+  "synthetic": true,
+  "selected_events": [
+    "road_accident",
+    "theft",
+    "fire",
+    "natural",
+    "third_party"
+  ],
+  "selected_events_clause_id": "3",
+  "selected_events_quote": "R1 ДТП п. 4.1 R2 Угон п. 4.2 R3 Пожар п. 4.3 R4 Стихийные бедствия п. 4.4 R5 Действия третьих лиц п. 4.5",
+  "sum_insured_rub": 2500000,
+  "deductibles": [
+    {
+      "kind": "unconditional",
+      "amount_rub": 30000,
+      "events": [
+        "road_accident",
+        "theft",
+        "fire",
+        "natural",
+        "third_party"
+      ],
+      "clause_id": "6",
+      "quote": "безусловная франшиза 30 000 ₽"
+    }
+  ]
+}

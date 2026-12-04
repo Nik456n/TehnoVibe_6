@@ -7,7 +7,17 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
-from schema import ASSUMED_FACTS, Deductible, Event, Fact, PolicyModel, Rule, Source, Verdict
+from schema import (
+    ASSUMED_FACTS,
+    ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT,
+    Deductible,
+    Event,
+    Fact,
+    PolicyModel,
+    Rule,
+    Source,
+    Verdict,
+)
 
 _RuleEvalStatus = Literal["true", "false", "unknown", "unverifiable"]
 
@@ -183,8 +193,10 @@ def evaluate(
         raise ValueError("loss_rub не может быть отрицательным")
     stated_facts = _normalize_facts(facts)
     # О некоторых обстоятельствах не спрашиваем: пока не сказано иное, берём значение по умолчанию.
-    assumed = {f.value: v for f, v in ASSUMED_FACTS.items() if f.value not in stated_facts}
-    known_facts = {**assumed, **stated_facts}
+    defaults = dict(ASSUMED_FACTS)
+    if event_enum != Event.ROAD_ACCIDENT:
+        defaults.update(ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT)
+    assumed = {f.value: v for f, v in defaults.items() if f.value not in stated_facts}
     trace: list[dict[str, Any]] = []
 
     # Шаг 1. Выбран ли этот риск в полисе?
@@ -240,6 +252,15 @@ def evaluate(
         r for r in model.rules
         if r.rule_id not in overridden_ids and event_enum in r.events
     ]
+
+    # Значение по умолчанию не должно само приводить к отказу: если какой-то запрет
+    # срабатывает именно при нём, это обстоятельство не додумываем, а спрашиваем.
+    for rule in active_event_rules:
+        if rule.kind == "exclusion":
+            for cond in rule.when:
+                if assumed.get(cond.fact.value) == cond.equals:
+                    del assumed[cond.fact.value]
+    known_facts = {**assumed, **stated_facts}
 
     # Шаг 2. Есть ли карточка, что такое событие вообще покрывается?
     coverage_rules = [r for r in active_event_rules if r.kind == "coverage"]
