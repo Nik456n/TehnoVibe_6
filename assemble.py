@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
+import re
 import unicodedata
+from collections import Counter
 from typing import Any, Literal
 
 from pydantic import ValidationError
@@ -15,6 +17,18 @@ from pydantic import ValidationError
 from schema import Condition, Deductible, Event, PolicyModel, Rule, Source
 
 _DOC_ROLE_ORDER = {"rules": 0, "policy": 1, "addendum": 2}
+
+# Прямые слова о замене. Простая ссылка («согласно п. 4.1») заменой не считается.
+_REPLACEMENT_RE = re.compile(
+    r"\bв изменение\b|\bв отмену\b|\bвместо (п\.|пункт|положени)|\bзаменя(ет|ют)(ся)?\b|\bзамен[её]н[аы]?\b",
+    re.IGNORECASE,
+)
+_ADDITION_RE = re.compile(r"\bв дополнение\b|\bи дополнение\b|\bдополнительно\b", re.IGNORECASE)
+
+
+def _is_explicit_replacement(clause: dict[str, Any]) -> bool:
+    text = normalize_text(str(clause.get("text") or ""))
+    return bool(_REPLACEMENT_RE.search(text)) and not _ADDITION_RE.search(text)
 
 
 def normalize_text(text: str) -> str:
@@ -71,7 +85,7 @@ def _extract_clause_drafts(
 
     if isinstance(raw_drafts, dict):
         for clause_id, payload in raw_drafts.items():
-            rules_list = payload.get("rules", []) if isinstance(payload, dict) else payload
+            rules_list = payload.get("rules") if isinstance(payload, dict) else payload
             if not isinstance(rules_list, list):
                 pairs.append((str(clause_id), {"_invalid_payload": payload}))
                 continue
@@ -116,6 +130,26 @@ def _build_source_from_clause(
         page=int(clause["page"]),
         quote=quote.strip(),
     )
+
+
+def _keep_unknown_condition(
+    draft: dict[str, Any],
+    quote: str,
+    doc_id: str,
+    clause: dict[str, Any],
+    unresolved: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Запрет или оговорка без единого условия сработали бы всегда. Считаем условие нераспознанным."""
+    if draft.get("kind") not in ("exclusion", "carve_back"):
+        return draft
+    if draft.get("when") or str(draft.get("unparsed_condition") or "").strip():
+        return draft
+    unresolved.append(_make_unresolved(
+        "rule", "empty_condition",
+        f"В пункте {clause['clause_id']} у запрета или оговорки не заполнено условие.",
+        doc_id=doc_id, clause_id=str(clause["clause_id"]), page=clause.get("page"), draft=draft,
+    ))
+    return {**draft, "unparsed_condition": quote}
 
 
 def _validate_rule_payload(
@@ -164,9 +198,12 @@ def _find_single_exclusion(
 def _resolve_carve_back_target(
     clause: dict[str, Any],
     exclusions_by_clause: dict[str, list[Rule]],
+    rejected_clauses: set[str],
 ) -> tuple[Rule | None, str | None, list[Rule]]:
     """Ищет единственное исключение в том же пункте или в родительском пункте."""
     cid = str(clause["clause_id"])
+    if cid in rejected_clauses:
+        return None, "carve_back_target_rejected", []
     target, candidates = _find_single_exclusion(cid, exclusions_by_clause)
     if len(candidates) == 1:
         return target, None, candidates
@@ -175,6 +212,8 @@ def _resolve_carve_back_target(
 
     parent_id = clause.get("parent_id")
     if parent_id is not None:
+        if str(parent_id) in rejected_clauses:
+            return None, "carve_back_target_rejected", []
         target, parent_candidates = _find_single_exclusion(str(parent_id), exclusions_by_clause)
         if len(parent_candidates) == 1:
             return target, None, parent_candidates
@@ -256,6 +295,7 @@ def _resolve_source_for_term(
             page=source.page,
             draft=quote_str,
         ))
+        return None
 
     return source
 
@@ -305,11 +345,20 @@ def assemble(
         doc_role: Literal["policy", "addendum", "rules"] = doc["doc_role"]
         clauses = list(doc.get("clauses") or [])
         clauses_by_id: dict[str, dict[str, Any]] = {}
+        counts = Counter(str(clause["clause_id"]) for clause in clauses)
         for clause in clauses:
             cid = str(clause["clause_id"])
-            clauses_by_id[cid] = clause
+            if counts[cid] == 1:
+                clauses_by_id[cid] = clause
             if doc_role in ("policy", "addendum"):
                 policy_clause_index.append((doc_id, doc_role, clause))
+        for cid, count in counts.items():
+            if count > 1:
+                unresolved.append(_make_unresolved(
+                    "clause", "duplicate_clause_id",
+                    f"Номер пункта {cid!r} встречается в документе {count} раза.",
+                    doc_id=doc_id, clause_id=cid,
+                ))
 
         raw_drafts = doc["rule_drafts"] if "rule_drafts" in doc else doc.get("drafts")
         draft_pairs = _extract_clause_drafts(raw_drafts, clauses)
@@ -317,6 +366,7 @@ def assemble(
         doc_exclusions_by_clause: dict[str, list[Rule]] = {}
         doc_rules_by_clause: dict[str, list[Rule]] = {}
         pending_carve_backs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        rejected_clauses: set[str] = set()
 
         # 1. Сначала собираем coverage и exclusion, чтобы carve_back мог привязаться независимо от порядка.
         for cid, draft in draft_pairs:
@@ -333,6 +383,7 @@ def assemble(
                 continue
 
             if not isinstance(draft, dict) or "_invalid_payload" in draft or "_invalid_item" in draft:
+                rejected_clauses.add(cid)
                 unresolved.append(_make_unresolved(
                     "rule",
                     "invalid_rule_draft",
@@ -350,6 +401,7 @@ def assemble(
                 continue
 
             quote = str(draft.get("quote") or "").strip()
+            draft = _keep_unknown_condition(draft, quote, doc_id, clause, unresolved)
             try:
                 source = _build_source_from_clause(doc_id, doc_role, clause, quote)
                 rule_id = _next_rule_id(doc_id, cid, used_rule_ids)
@@ -365,6 +417,7 @@ def assemble(
                     page=clause.get("page"),
                     draft=draft,
                 ))
+                rejected_clauses.add(cid)
                 continue
 
             all_rules.append(rule)
@@ -377,7 +430,13 @@ def assemble(
         # 2. Привязываем оговорки carve_back к исключению в том же или родительском пункте.
         for clause, draft in pending_carve_backs:
             cid = str(clause["clause_id"])
-            target_ex, err_reason, candidates = _resolve_carve_back_target(clause, doc_exclusions_by_clause)
+            target_ex, err_reason, candidates = _resolve_carve_back_target(
+                clause, doc_exclusions_by_clause, rejected_clauses
+            )
+            events = draft.get("events")
+            if target_ex is not None and isinstance(events, list):
+                if not {str(e) for e in events} & {e.value for e in target_ex.events}:
+                    target_ex, err_reason = None, "carve_back_events_mismatch"
             if target_ex is None:
                 unresolved.append(_make_unresolved(
                     "carve_back",
@@ -394,6 +453,7 @@ def assemble(
                 continue
 
             quote = str(draft.get("quote") or "").strip()
+            draft = _keep_unknown_condition(draft, quote, doc_id, clause, unresolved)
             try:
                 source = _build_source_from_clause(doc_id, doc_role, clause, quote)
                 rule_id = _next_rule_id(doc_id, cid, used_rule_ids)
@@ -434,7 +494,17 @@ def assemble(
                 for ref in refs:
                     target_rules.extend(rules_doc_by_clause.get(ref, []))
 
-                if len(policy_clause_rules) == 1 and len(target_rules) == 1:
+                if not _is_explicit_replacement(clause):
+                    if policy_clause_rules and target_rules:
+                        unresolved.append(_make_unresolved(
+                            "override", "reference_without_replacement_wording",
+                            f"Пункт {cid} ссылается на {refs}, но о замене прямо не говорит.",
+                            doc_id=doc_id, clause_id=cid, page=clause.get("page"),
+                        ))
+                    continue
+
+                if (len(refs) == 1 and len(policy_clause_rules) == 1 and len(target_rules) == 1
+                        and policy_clause_rules[0].kind == target_rules[0].kind):
                     policy_clause_rules[0].overrides = target_rules[0].rule_id
                 else:
                     if not target_rules:
@@ -470,6 +540,8 @@ def assemble(
     if terms.get("selected_events") is not None:
         try:
             parsed_events = [Event(e) for e in terms["selected_events"]]
+            if not parsed_events:
+                raise ValueError("список пуст, считаем, что риски не найдены")
             source = _resolve_source_for_term(
                 terms.get("selected_events_clause_id"),
                 terms.get("selected_events_quote"),
@@ -516,7 +588,13 @@ def assemble(
             sum_is_aggregate = raw_agg
 
     deductibles: list[Deductible] = []
-    for raw_ded in terms.get("deductibles") or []:
+    raw_deductibles = terms.get("deductibles") or []
+    if not isinstance(raw_deductibles, list):
+        unresolved.append(_make_unresolved(
+            "deductible", "invalid_deductible", "deductibles должен быть списком.", draft=raw_deductibles,
+        ))
+        raw_deductibles = []
+    for raw_ded in raw_deductibles:
         if not isinstance(raw_ded, dict):
             unresolved.append(_make_unresolved(
                 "deductible",
@@ -559,6 +637,11 @@ def assemble(
 
         deductibles.append(ded)
 
+    # Нет списка франшиз или разобраны не все: выплату считать нельзя (неизвестно ≠ нет).
+    payout_blocked = (
+        not isinstance(terms.get("deductibles"), list) or len(deductibles) != len(raw_deductibles)
+    )
+
     policy_model = PolicyModel(
         insurer=resolved_insurer,
         synthetic=resolved_synthetic,
@@ -567,6 +650,7 @@ def assemble(
         sum_insured_rub=sum_insured_rub,
         sum_is_aggregate=sum_is_aggregate,
         deductibles=deductibles,
+        payout_blocked=payout_blocked,
         rules=all_rules,
     )
     return {
