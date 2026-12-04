@@ -7,7 +7,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
-from schema import Deductible, Event, PolicyModel, Rule, Source, Verdict
+from schema import Deductible, Event, Fact, PolicyModel, Rule, Source, Verdict
 
 _RuleEvalStatus = Literal["true", "false", "unknown", "unverifiable"]
 
@@ -21,10 +21,14 @@ def _normalize_facts(facts: dict[str, bool] | None) -> dict[str, bool]:
         return {}
     normalized: dict[str, bool] = {}
     for key, value in facts.items():
+        fact_key = key.value if isinstance(key, Enum) else str(key)
+        if fact_key not in {f.value for f in Fact}:
+            raise ValueError(f"неизвестное обстоятельство: {fact_key}")
         if value is None:
             continue
-        fact_key = key.value if isinstance(key, Enum) else str(key)
-        normalized[fact_key] = bool(value)
+        if not isinstance(value, bool):
+            raise ValueError(f"{fact_key}: нужно True, False или None, а не {value!r}")
+        normalized[fact_key] = value
     return normalized
 
 
@@ -113,7 +117,7 @@ def _calculate_payout(
         raise ValueError("loss_rub не может быть отрицательным")
     if event == Event.THEFT:
         return None, None
-    if model.sum_insured_rub is not None and loss_rub > model.sum_insured_rub:
+    if model.sum_insured_rub is None or loss_rub > model.sum_insured_rub:
         return None, None
 
     event_deductibles = [d for d in model.deductibles if event in d.events]
@@ -197,7 +201,7 @@ def evaluate(
     })
 
     # Правила, заменённые условиями полиса (`overrides`), не учитываются.
-    overridden_ids = {r.overrides for r in model.rules if r.overrides is not None}
+    overridden_ids = {r.overrides for r in model.rules if r.overrides is not None and event_enum in r.events}
     active_event_rules = [
         r for r in model.rules
         if r.rule_id not in overridden_ids and event_enum in r.events
@@ -394,8 +398,7 @@ def evaluate(
         citations: list[dict[str, Any]] = []
         for rule in caveat_rule_objs:
             citations.append(_format_citation(rule.source, kind=rule.kind, rule_id=rule.rule_id))
-        for reason in depends_reasons:
-            rid = reason["rule_id"]
+        for rid in (r for reason in depends_reasons for r in (reason.get("cancels"), reason["rule_id"])):
             rule_obj = next((r for r in active_event_rules if r.rule_id == rid), None)
             if rule_obj is not None:
                 citations.append(
