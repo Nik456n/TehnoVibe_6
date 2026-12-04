@@ -16,4 +16,4 @@ SC-14;severpolis_demo;third_party;authority_certificate=да, intentional_damage
 SC-15;severpolis_demo;third_party;;depends;4.5;Не установлено, было ли повреждение результатом противоправных действий третьего лица.
 SC-16;severpolis_demo;road_accident;driver_listed=нет, driver_intoxicated=нет, driver_has_license=да;not_covered;5.3;За рулём находился водитель, не указанный в ограниченном списке полиса.
 SC-17;severpolis_demo;theft;keys_or_docs_left_in_car=да, keys_taken_by_robbery=да, authority_certificate=да;covered;5.6;"Ключи отняты в результате разбоя; действует прямо указанная оговорка-исключение из запрета."
-SC-18;severpolis_demo;road_accident;driver_list=да, driver_intoxicated=нет, driver_has_license=нет;not_covered;5.5;"У водителя нет прав нужной категории."
+SC-18;severpolis_demo;road_accident;driver_listed=да, driver_intoxicated=нет, driver_has_license=нет;not_covered;5.5;"У водителя нет прав нужной категории."
