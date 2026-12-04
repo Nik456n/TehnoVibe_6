@@ -29,6 +29,12 @@ class Fact(str, Enum):
     KEYS_TAKEN_BY_ROBBERY = "keys_taken_by_robbery"
     AUTHORITY_CERTIFICATE = "authority_certificate"
     USED_AS_TAXI = "used_as_taxi"
+    INTENTIONAL_DAMAGE = "intentional_damage"  # ущерб нанесён нарочно
+
+
+# Обстоятельства, о которых пользователя не спрашиваем: пока о них ничего не сказано,
+# движок берёт это значение и показывает такое правило в ответе как условие.
+ASSUMED_FACTS: dict[Fact, bool] = {Fact.INTENTIONAL_DAMAGE: False}
 
 
 class Verdict(str, Enum):

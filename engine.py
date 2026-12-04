@@ -7,7 +7,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
-from schema import Deductible, Event, Fact, PolicyModel, Rule, Source, Verdict
+from schema import ASSUMED_FACTS, Deductible, Event, Fact, PolicyModel, Rule, Source, Verdict
 
 _RuleEvalStatus = Literal["true", "false", "unknown", "unverifiable"]
 
@@ -98,6 +98,35 @@ def _evaluate_rule_condition(
     return "true", []
 
 
+def _rules_relying_on_assumption(
+    rules: list[Rule],
+    facts: dict[str, bool],
+    assumed: dict[str, bool],
+) -> list[Rule]:
+    """Правила, ответ по которым зависит от значения, принятого по умолчанию.
+
+    Правило не берётся, если оно и так не применимо из-за других, известных обстоятельств.
+    """
+    def possible(rule: Rule) -> bool:
+        return all(
+            facts.get(c.fact.value, c.equals) == c.equals
+            for c in rule.when
+            if c.fact.value not in assumed
+        )
+
+    by_id = {r.rule_id: r for r in rules}
+    result = []
+    for rule in rules:
+        if not any(c.fact.value in assumed for c in rule.when) or not possible(rule):
+            continue
+        # Оговорка не важна, если сам запрет заведомо не применим.
+        parent = by_id.get(rule.cancels) if rule.cancels else None
+        if parent is not None and not possible(parent):
+            continue
+        result.append(rule)
+    return result
+
+
 def _clean_amount(value: float) -> int | float:
     rounded = round(value, 2)
     if rounded.is_integer():
@@ -152,7 +181,10 @@ def evaluate(
     event_enum = _normalize_event(event)
     if loss_rub is not None and loss_rub < 0:
         raise ValueError("loss_rub не может быть отрицательным")
-    known_facts = _normalize_facts(facts)
+    stated_facts = _normalize_facts(facts)
+    # О некоторых обстоятельствах не спрашиваем: пока не сказано иное, берём значение по умолчанию.
+    assumed = {f.value: v for f, v in ASSUMED_FACTS.items() if f.value not in stated_facts}
+    known_facts = {**assumed, **stated_facts}
     trace: list[dict[str, Any]] = []
 
     # Шаг 1. Выбран ли этот риск в полисе?
@@ -167,6 +199,7 @@ def evaluate(
             "verdict": Verdict.NO_DATA.value,
             "missing_facts": [],
             "caveat_rules": [],
+            "assumed_facts": [],
             "payout_rub": None,
             "citations": [],
             "trace": trace,
@@ -188,6 +221,7 @@ def evaluate(
             "verdict": Verdict.NOT_COVERED.value,
             "missing_facts": [],
             "caveat_rules": [],
+            "assumed_facts": [],
             "payout_rub": None,
             "citations": citations,
             "trace": trace,
@@ -220,6 +254,7 @@ def evaluate(
             "verdict": Verdict.NO_DATA.value,
             "missing_facts": [],
             "caveat_rules": [],
+            "assumed_facts": [],
             "payout_rub": None,
             "citations": [],
             "trace": trace,
@@ -264,6 +299,7 @@ def evaluate(
             "verdict": Verdict.NOT_COVERED.value,
             "missing_facts": [],
             "caveat_rules": [],
+            "assumed_facts": [],
             "payout_rub": None,
             "citations": _deduplicate_citations(citations),
             "trace": trace,
@@ -378,6 +414,11 @@ def evaluate(
             "missing_facts": ex_missing,
         })
 
+    # Правила, ответ по которым держится на значении по умолчанию, показываем как условие.
+    assumed_rules = _rules_relying_on_assumption(active_event_rules, known_facts, assumed)
+    caveat_rule_objs.extend(assumed_rules)
+    assumed_facts = sorted({c.fact.value for r in assumed_rules for c in r.when if c.fact.value in assumed})
+
     # Шаг 3: сработал хотя бы один неотменённый запрет.
     if blocking_exclusions:
         citations = [
@@ -388,6 +429,7 @@ def evaluate(
             "verdict": Verdict.NOT_COVERED.value,
             "missing_facts": [],
             "caveat_rules": [],
+            "assumed_facts": [],
             "payout_rub": None,
             "citations": _deduplicate_citations(citations),
             "trace": trace,
@@ -408,6 +450,7 @@ def evaluate(
             "verdict": Verdict.DEPENDS.value,
             "missing_facts": sorted(set(missing_facts)),
             "caveat_rules": _deduplicate_preserve_order([r.rule_id for r in caveat_rule_objs]),
+            "assumed_facts": assumed_facts,
             "payout_rub": None,
             "citations": _deduplicate_citations(citations),
             "trace": trace,
@@ -434,6 +477,7 @@ def evaluate(
         "verdict": Verdict.COVERED.value,
         "missing_facts": [],
         "caveat_rules": _deduplicate_preserve_order([r.rule_id for r in caveat_rule_objs]),
+        "assumed_facts": assumed_facts,
         "payout_rub": payout_rub,
         "citations": _deduplicate_citations(citations),
         "trace": trace,
