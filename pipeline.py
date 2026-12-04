@@ -7,6 +7,7 @@ from typing import Any, Sequence
 
 import assemble
 import explain
+import gaps
 from schema import PolicyModel
 
 DEFAULT_DEMO_DIR = pathlib.Path("demo_data") / "severpolis"
@@ -67,7 +68,7 @@ def analyze_documents(
     return {
         "policy": policy,
         "explanation": explain.explain(policy),
-        "gaps": [],
+        "gaps": gaps.find_gaps(policy, market_models=market_models),
         "unresolved": assembled["unresolved"],
     }
 
