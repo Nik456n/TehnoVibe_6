@@ -13,11 +13,14 @@
 Запуск из корня репозитория (рядом должен лежать schema.py):
   python probe_gigachat.py                          # покажет доступные модели
   python probe_gigachat.py --model GigaChat-2-Max   # извлечение + проверка параллельности
+  (повторить для каждой модели из списка; файлы не затирают друг друга)
 
-Результат печатается и сохраняется в probe_result.json — его прислать тимлиду.
+Результат печатается и сохраняется в reports/probe_<модель>.json — эти файлы прислать тимлиду.
 """
 import argparse
 import json
+import pathlib
+import re
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -149,9 +152,10 @@ def main() -> None:
         print(f"2 запроса одновременно: всего {result['parallel']['total_seconds']} с, "
               f"по отдельности {[c['seconds'] for c in pair]}, ошибки {[c.get('error') for c in pair]}")
 
-    with open("probe_result.json", "w", encoding="utf-8") as fh:
-        json.dump(result, fh, ensure_ascii=False, indent=2)
-    print("Сохранено в probe_result.json")
+    path = pathlib.Path("reports") / f"probe_{re.sub(r'[^A-Za-z0-9._-]', '_', args.model)}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Сохранено в {path}")
 
 
 if __name__ == "__main__":
