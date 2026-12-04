@@ -227,7 +227,3 @@ Excluria сокращает ручное чтение коммерческих �
 4. [Explain My Policy — AI-анализ страховых полисов](https://explainmypolicy.in/)
 5. [i10X Insurance Policy Checker](https://i10x.ai/ru/agent/insurance-contract-checker-analyze-coverage)
 6. [Excluria — AI Insurance Policy Analysis](https://www.excluria.com/)
-
----
-
-*Документ подготовлен для внутреннего анализа кейса «Страховой разбор» и подготовки команды к хакатону. Это обзор публично заявленных функций, а не юридическое заключение, независимый аудит качества сервисов или подтверждение коммерческих результатов.*
