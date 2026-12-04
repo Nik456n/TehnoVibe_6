@@ -98,6 +98,7 @@ class PolicyModel(Strict):
     sum_insured_rub: Optional[float] = Field(default=None, gt=0)
     sum_is_aggregate: Optional[bool] = None
     deductibles: list[Deductible] = []
+    payout_blocked: bool = False                      # франшизы разобраны не полностью: выплату не считать
     rules: list[Rule]
 
     @model_validator(mode="after")

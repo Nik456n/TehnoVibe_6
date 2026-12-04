@@ -117,7 +117,7 @@ def _calculate_payout(
         raise ValueError("loss_rub не может быть отрицательным")
     if event == Event.THEFT:
         return None, None
-    if model.sum_insured_rub is None or loss_rub > model.sum_insured_rub:
+    if model.payout_blocked or model.sum_insured_rub is None or loss_rub > model.sum_insured_rub:
         return None, None
 
     event_deductibles = [d for d in model.deductibles if event in d.events]
