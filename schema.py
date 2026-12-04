@@ -22,14 +22,14 @@ class Event(str, Enum):
 
 class Fact(str, Enum):
     """Закрытый словарь обстоятельств (все — да/нет). Расширяется по мере разметки."""
-    DRIVER_LISTED = "driver_listed"
+    DRIVER_LISTED = "driver_listed"  # допущен по полису: вписан или список не ограничен
     DRIVER_INTOXICATED = "driver_intoxicated"
     DRIVER_HAS_LICENSE = "driver_has_license"
     KEYS_OR_DOCS_LEFT_IN_CAR = "keys_or_docs_left_in_car"
     KEYS_TAKEN_BY_ROBBERY = "keys_taken_by_robbery"
     AUTHORITY_CERTIFICATE = "authority_certificate"
     USED_AS_TAXI = "used_as_taxi"
-    INTENTIONAL_DAMAGE = "intentional_damage"  # ущерб нанесён нарочно
+    INTENTIONAL_DAMAGE = "intentional_damage"  # умысел самого страхователя, не посторонних
 
 
 # Обстоятельства, о которых пользователя не спрашиваем: пока о них ничего не сказано,
