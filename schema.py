@@ -36,6 +36,14 @@ class Fact(str, Enum):
 # движок берёт это значение и показывает такое правило в ответе как условие.
 ASSUMED_FACTS: dict[Fact, bool] = {Fact.INTENTIONAL_DAMAGE: False}
 
+# Дополнительно для всех событий, кроме ДТП: про водителя не спрашиваем, пока о нём
+# ничего не сказано, и считаем, что нарушений за рулём не было.
+ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT: dict[Fact, bool] = {
+    Fact.DRIVER_INTOXICATED: False,
+    Fact.DRIVER_LISTED: True,
+    Fact.DRIVER_HAS_LICENSE: True,
+}
+
 
 class Verdict(str, Enum):
     COVERED = "covered"
