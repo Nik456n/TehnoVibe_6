@@ -6,6 +6,7 @@ import pathlib
 from typing import Any, Sequence
 
 import assemble
+import explain
 from schema import PolicyModel
 
 DEFAULT_DEMO_DIR = pathlib.Path("demo_data") / "severpolis"
@@ -65,7 +66,7 @@ def analyze_documents(
     policy = assembled["policy"]
     return {
         "policy": policy,
-        "explanation": None,
+        "explanation": explain.explain(policy),
         "gaps": [],
         "unresolved": assembled["unresolved"],
     }
