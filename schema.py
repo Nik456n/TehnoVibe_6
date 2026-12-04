@@ -9,7 +9,7 @@ import sys
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Event(str, Enum):
@@ -65,6 +65,12 @@ class Rule(Strict):
     overrides: Optional[str] = None            # правило полиса заменяет пункт Правил
     source: Source
     quote_verified: bool = False               # ставит программная проверка цитаты
+
+    @field_validator("unparsed_condition")
+    @classmethod
+    def empty_means_none(cls, value):
+        """Пустая строка от нейросети означает «условия нет»."""
+        return (value.strip() or None) if value else None
 
 
 class Deductible(Strict):
