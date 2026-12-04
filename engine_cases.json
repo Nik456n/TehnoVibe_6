@@ -1,0 +1,235 @@
+[
+  {
+    "id": 1,
+    "name": "ДТП, вписанный трезвый водитель",
+    "event": "road_accident",
+    "facts": {
+      "driver_listed": true,
+      "driver_intoxicated": false
+    },
+    "loss_rub": 100000,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": 85000
+    }
+  },
+  {
+    "id": 2,
+    "name": "ДТП, водитель не вписан",
+    "event": "road_accident",
+    "facts": {
+      "driver_listed": false,
+      "driver_intoxicated": false
+    },
+    "loss_rub": 100000,
+    "expected": {
+      "verdict": "not_covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 3,
+    "name": "ДТП, неизвестно, вписан ли водитель",
+    "event": "road_accident",
+    "facts": {
+      "driver_intoxicated": false
+    },
+    "loss_rub": 100000,
+    "expected": {
+      "verdict": "depends",
+      "missing_facts": [
+        "driver_listed"
+      ],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 4,
+    "name": "ДТП, не вписан; про опьянение неизвестно",
+    "event": "road_accident",
+    "facts": {
+      "driver_listed": false
+    },
+    "loss_rub": null,
+    "expected": {
+      "verdict": "not_covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 5,
+    "name": "ДТП, убыток меньше безусловной франшизы",
+    "event": "road_accident",
+    "facts": {
+      "driver_listed": true,
+      "driver_intoxicated": false
+    },
+    "loss_rub": 10000,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": 0
+    }
+  },
+  {
+    "id": 6,
+    "name": "Хищение, ключи в машине",
+    "event": "theft",
+    "facts": {
+      "keys_or_docs_left_in_car": true,
+      "keys_taken_by_robbery": false
+    },
+    "loss_rub": null,
+    "expected": {
+      "verdict": "not_covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 7,
+    "name": "Хищение, ключи отняты грабежом",
+    "event": "theft",
+    "facts": {
+      "keys_or_docs_left_in_car": true,
+      "keys_taken_by_robbery": true
+    },
+    "loss_rub": null,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 8,
+    "name": "Хищение, ключи в машине, про грабёж неизвестно",
+    "event": "theft",
+    "facts": {
+      "keys_or_docs_left_in_car": true
+    },
+    "loss_rub": null,
+    "expected": {
+      "verdict": "depends",
+      "missing_facts": [
+        "keys_taken_by_robbery"
+      ],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 9,
+    "name": "Хищение, ключи забрали с собой; сумму не считаем",
+    "event": "theft",
+    "facts": {
+      "keys_or_docs_left_in_car": false
+    },
+    "loss_rub": 500000,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 10,
+    "name": "Пожар: риск не выбран в полисе",
+    "event": "fire",
+    "facts": {},
+    "loss_rub": null,
+    "expected": {
+      "verdict": "not_covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 11,
+    "name": "Стихия: есть условие вне словаря",
+    "event": "natural",
+    "facts": {},
+    "loss_rub": null,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [
+        "ex_water"
+      ],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 12,
+    "name": "Третьи лица, нет справки",
+    "event": "third_party",
+    "facts": {
+      "authority_certificate": false
+    },
+    "loss_rub": null,
+    "expected": {
+      "verdict": "not_covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  },
+  {
+    "id": 13,
+    "name": "Третьи лица, убыток ниже условной франшизы",
+    "event": "third_party",
+    "facts": {
+      "authority_certificate": true
+    },
+    "loss_rub": 30000,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": 0
+    }
+  },
+  {
+    "id": 14,
+    "name": "Третьи лица, убыток выше условной франшизы",
+    "event": "third_party",
+    "facts": {
+      "authority_certificate": true
+    },
+    "loss_rub": 30001,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": 30001
+    }
+  },
+  {
+    "id": 15,
+    "name": "Убыток больше страховой суммы: не считаем",
+    "event": "road_accident",
+    "facts": {
+      "driver_listed": true,
+      "driver_intoxicated": false
+    },
+    "loss_rub": 2500000,
+    "expected": {
+      "verdict": "covered",
+      "missing_facts": [],
+      "caveat_rules": [],
+      "payout_rub": null
+    }
+  }
+]

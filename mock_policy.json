@@ -1,0 +1,194 @@
+{
+  "schema_version": "0.1",
+  "product": "kasko",
+  "insurer": "Учебный страховщик (вымышленный)",
+  "synthetic": true,
+  "selected_events": [
+    "road_accident",
+    "theft",
+    "natural",
+    "third_party"
+  ],
+  "selected_events_source": {
+    "doc_id": "mock_policy",
+    "doc_role": "policy",
+    "clause_id": "2.1",
+    "page": 1,
+    "quote": "Застрахованные риски: ДТП, хищение, стихийные явления, действия третьих лиц."
+  },
+  "sum_insured_rub": 2000000,
+  "sum_is_aggregate": false,
+  "deductibles": [
+    {
+      "kind": "unconditional",
+      "amount_rub": 15000,
+      "events": [
+        "road_accident"
+      ],
+      "source": {
+        "doc_id": "mock_policy",
+        "doc_role": "policy",
+        "clause_id": "2.4",
+        "page": 1,
+        "quote": "Безусловная франшиза по риску ДТП: 15 000 рублей."
+      }
+    },
+    {
+      "kind": "conditional",
+      "amount_rub": 30000,
+      "events": [
+        "third_party"
+      ],
+      "source": {
+        "doc_id": "mock_policy",
+        "doc_role": "policy",
+        "clause_id": "2.5",
+        "page": 1,
+        "quote": "Условная франшиза по риску действий третьих лиц: 30 000 рублей."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "cov_main",
+      "kind": "coverage",
+      "events": [
+        "road_accident",
+        "theft",
+        "natural",
+        "third_party",
+        "fire"
+      ],
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "3.1",
+        "page": 4,
+        "quote": "Страховыми рисками являются ДТП, хищение, стихийные явления, действия третьих лиц, пожар."
+      },
+      "quote_verified": true
+    },
+    {
+      "rule_id": "ex_driver",
+      "kind": "exclusion",
+      "events": [
+        "road_accident"
+      ],
+      "when": [
+        {
+          "fact": "driver_listed",
+          "equals": false
+        }
+      ],
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "4.2.3",
+        "page": 7,
+        "quote": "Не покрывается ущерб, если транспортным средством управляло лицо, не указанное в договоре."
+      },
+      "quote_verified": true
+    },
+    {
+      "rule_id": "ex_alcohol",
+      "kind": "exclusion",
+      "events": [
+        "road_accident"
+      ],
+      "when": [
+        {
+          "fact": "driver_intoxicated",
+          "equals": true
+        }
+      ],
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "4.2.4",
+        "page": 7,
+        "quote": "Не покрывается ущерб, если водитель находился в состоянии опьянения."
+      },
+      "quote_verified": true
+    },
+    {
+      "rule_id": "ex_keys",
+      "kind": "exclusion",
+      "events": [
+        "theft"
+      ],
+      "when": [
+        {
+          "fact": "keys_or_docs_left_in_car",
+          "equals": true
+        }
+      ],
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "4.3.1",
+        "page": 8,
+        "quote": "Не покрывается хищение, если ключи или документы были оставлены в транспортном средстве."
+      },
+      "quote_verified": true
+    },
+    {
+      "rule_id": "cb_robbery",
+      "kind": "carve_back",
+      "events": [
+        "theft"
+      ],
+      "cancels": "ex_keys",
+      "when": [
+        {
+          "fact": "keys_taken_by_robbery",
+          "equals": true
+        }
+      ],
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "4.3.1.1",
+        "page": 8,
+        "quote": "За исключением случаев, когда ключи или документы похищены путём грабежа или разбоя."
+      },
+      "quote_verified": true
+    },
+    {
+      "rule_id": "ex_water",
+      "kind": "exclusion",
+      "events": [
+        "natural"
+      ],
+      "unparsed_condition": "умышленный въезд в водоём",
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "4.4.2",
+        "page": 9,
+        "quote": "Не покрывается подтопление вследствие умышленного въезда в водоём."
+      },
+      "quote_verified": true
+    },
+    {
+      "rule_id": "ex_certificate",
+      "kind": "exclusion",
+      "events": [
+        "third_party"
+      ],
+      "when": [
+        {
+          "fact": "authority_certificate",
+          "equals": false
+        }
+      ],
+      "source": {
+        "doc_id": "mock_rules",
+        "doc_role": "rules",
+        "clause_id": "4.5.1",
+        "page": 9,
+        "quote": "Не покрывается ущерб, не подтверждённый документом компетентного органа."
+      },
+      "quote_verified": true
+    }
+  ]
+}

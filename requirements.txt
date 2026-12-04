@@ -1,0 +1,7 @@
+pydantic>=2.7,<3
+pytest>=8
+gigachat==0.2.4
+pymupdf>=1.26,<2
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9

@@ -1,0 +1,14 @@
+# ключи и локальные настройки
+.env
+*.crt
+*.pem
+.venv/
+__pycache__/
+.pytest_cache/
+.idea/
+
+# документы и результаты не коммитим
+data/private/
+data/raw/*.pdf
+out/
+reports/*.json
