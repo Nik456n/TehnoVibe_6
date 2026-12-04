@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Страховой разбор</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --green:#21a038; --green-dark:#11802a; --green-soft:#e8f5ea; --bg:#f3f4f6; --line:#e1e4e8;
+    --text:#1a1a1a; --muted:#4d5763; --blue-bg:#e4f2ff; --blue:#00559b; --blue-line:#1e88e5;
+    --orange-bg:#fff0e3; --orange:#794000; --orange-line:#ff9800; --red-bg:#fdecec; --red:#9b1c1c; --red-line:#e53935;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
+       font:16px/1.45 Inter,"Segoe UI",Roboto,Arial,sans-serif}
+  header{background:#fff;padding:18px clamp(16px,4vw,64px);display:flex;align-items:center;gap:14px}
+  .logo{width:40px;height:40px;border-radius:10px;background:var(--green);display:grid;place-items:center;font-weight:700;font-size:15px}
+  .brand{font-size:24px;font-weight:700}
+  .spacer{flex:1}
+  main{flex:1;width:100%;max-width:1440px;margin:0 auto;padding:32px clamp(16px,4vw,64px)}
+  footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:20px clamp(16px,4vw,64px);color:var(--muted);font-size:14px}
+  h1{font-size:40px;margin:0;line-height:1.2}
+  h2{font-size:28px;margin:0 0 18px}
+  h3{font-size:18px;margin:22px 0 8px}
+  p{margin:10px 0}
+  .muted{color:var(--muted)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:24px;padding:28px}
+  .narrow{max-width:920px;margin:24px auto;padding-bottom:44px}
+  button{font:inherit;font-weight:600;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--green-dark);padding:11px 16px}
+  button:hover{filter:brightness(.97)}
+  button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--blue-line);outline-offset:2px}
+  button.primary{background:var(--green);border-color:var(--green);color:#10200f;padding:15px 30px;border-radius:14px}
+  button.blue{background:var(--blue-bg);border-color:var(--blue-line);color:var(--blue)}
+  button.link{border:0;background:none;padding:4px 0;text-decoration:underline}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+  .drop{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:var(--bg);
+        border:1px solid var(--line);border-radius:14px;padding:18px;margin:22px 0}
+  .drop.over{border-color:var(--green);background:var(--green-soft)}
+  .box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .found{background:var(--green-soft);border-color:var(--green-soft)}
+  .found strong:first-child{color:var(--green-dark);font-size:20px}
+  .title-row{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  .tabs{display:flex;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px;margin:20px 0}
+  .chip{background:var(--bg);border-color:var(--bg);color:var(--muted)}
+  .chip[aria-pressed="true"]{background:var(--green-soft);border-color:var(--green-soft);color:var(--green-dark)}
+  .chip.sum[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#10200f}
+  .columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:24px;align-items:start}
+  @media (max-width:900px){.columns{grid-template-columns:minmax(0,1fr)}h1{font-size:30px}}
+  .sum-field{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;padding:0 16px;background:#fff}
+  .sum-field input{flex:1;min-width:0;border:0;font:inherit;font-size:18px;padding:13px 0;background:none}
+  .badge{display:inline-block;border:1px solid;border-radius:8px;padding:7px 12px;font-weight:600}
+  .ok{background:var(--green-soft);color:var(--green-dark);border-color:var(--green)}
+  .warn{background:var(--orange-bg);color:var(--orange);border-color:var(--orange-line)}
+  .bad{background:var(--red-bg);color:var(--red);border-color:var(--red-line)}
+  .unknown,.info{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-line)}
+  .headline{font-size:20px;font-weight:600;margin:16px 0 8px}
+  .condition{color:var(--green-dark)}
+  .money{background:var(--bg);border-radius:12px;padding:12px 16px;margin:14px 0}
+  .money b{display:block;font-size:24px}
+  .cite{background:var(--blue-bg);border-radius:10px;padding:10px 12px;margin:6px 0}
+  .cite small{display:block;color:var(--blue);font-weight:700}
+  .cite.check{background:var(--orange-bg)}
+  .cite.check small{color:var(--orange)}
+  .question{border:1px solid var(--orange-line);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+  .answers{display:flex;gap:8px}
+  .assumed{background:var(--bg);border-radius:14px;padding:12px 14px;margin:10px 0 18px}
+  .assumed .question{background:#fff;border-color:var(--line)}
+  .out{margin-top:22px}
+  details{border-top:1px solid var(--line);padding:12px 0}
+  summary{cursor:pointer}
+  summary>*{margin:0 8px}
+  summary>strong:first-child{margin-left:4px}
+  .gap{border-top:1px solid var(--line);padding:16px 0}
+  .gap-head>*{margin-right:12px}
+  .tag{display:inline-flex;gap:6px;align-items:center;background:var(--bg);border-radius:20px;padding:5px 6px 5px 12px;margin:4px 6px 0 0;font-size:14px}
+  .tag button{padding:0 8px;border:0;background:none;color:var(--muted)}
+  textarea{width:100%;min-height:130px;font:inherit;font-size:19px;padding:16px;border:1px solid var(--line);border-radius:12px;resize:vertical}
+  progress{width:100%;height:10px;accent-color:var(--green)}
+  .stack>*+*{margin-top:18px}
+  .note{background:var(--blue-bg);color:var(--blue);border-radius:12px;padding:12px 16px}
+  .error{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px 16px;margin-top:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">СР</div>
+  <div class="brand">Страховой разбор</div>
+  <div class="spacer"></div>
+  <span id="mode" class="badge ok" hidden>Учебный режим</span>
+</header>
+<main id="app" aria-live="polite"></main>
+<footer>
+  <span>TehnoVibe&nbsp; /&nbsp; КАСКО</span>
+  <span id="disclaimer">Не юридическая консультация.</span>
+</footer>
+
+<script>
+"use strict";
+const app = document.getElementById("app");
+const state = {policy: null, tab: "whatif", event: "road_accident", facts: {}, loss: null,
+               answer: null, showMore: false, showAssumed: false, ask: false};
+
+/* Все тексты из документов вставляются только как текст, не как HTML. */
+function el(tag, attrs, ...children){
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})){
+    if (value === null || value === undefined || value === false) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()){
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+const button = (text, onclick, cls, extra) => el("button", {type: "button", class: cls, onclick, ...extra}, text);
+const screen = (...nodes) => { app.replaceChildren(...nodes); window.scrollTo(0, 0); };
+
+function setDemo(on){
+  document.getElementById("mode").hidden = !on;
+  document.getElementById("disclaimer").textContent =
+    (on ? "Учебный пример. " : "") + "Не юридическая консультация.";
+}
+
+async function api(url, options){
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok){
+    const detail = typeof body.detail === "string" ? body.detail : "Не получилось выполнить запрос.";
+    throw new Error(detail);
+  }
+  return body;
+}
+const postJson = (url, data) =>
+  api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+
+/* ---------- загрузка ---------- */
+function uploadScreen(kind, error){
+  setDemo(false);
+  const isRules = kind === "rules";
+  const input = el("input", {type: "file", accept: "application/pdf", hidden: true,
+                             onchange: e => e.target.files[0] && send(e.target.files[0], kind)});
+  const drop = el("div", {class: "drop",
+      ondragover: e => { e.preventDefault(); drop.classList.add("over"); },
+      ondragleave: () => drop.classList.remove("over"),
+      ondrop: e => { e.preventDefault(); drop.classList.remove("over");
+                     e.dataTransfer.files[0] && send(e.dataTransfer.files[0], kind); }},
+    el("div", {}, el("strong", {}, "Перетащите PDF сюда"), el("div", {class: "muted"}, "Подойдёт PDF с текстовым слоем.")),
+    button("Выбрать PDF", () => input.click()), input);
+  screen(el("section", {class: "card narrow"},
+    el("h1", {}, isRules ? "Загрузите правила КАСКО" : "Загрузите полис КАСКО"),
+    el("p", {class: "muted"}, isRules ? "Выберите PDF с редакцией правил, указанной в договоре."
+                                      : "Разберём условия и покажем, на каких пунктах основан ответ."),
+    drop,
+    error && el("div", {class: "error", role: "alert"}, error),
+    el("div", {class: "row"},
+      isRules ? button("Отмена", () => state.policy ? documentsScreen() : uploadScreen("policy"))
+              : button("Открыть учебный пример", openExample, "primary"))));
+}
+
+function processingScreen(){
+  screen(el("section", {class: "card narrow"},
+    el("span", {class: "badge info"}, "Обрабатываем PDF"),
+    el("h1", {}, "Разбираем полис…"),
+    el("p", {class: "muted"}, "Проверяем файл."),
+    el("progress", {}),
+    el("div", {class: "row"}, button("Вернуться к загрузке", () => uploadScreen("policy")))));
+}
+
+async function send(file, kind){
+  processingScreen();
+  const form = new FormData();
+  form.append("file", file);
+  try{
+    const result = await api("/analyze", {method: "POST", body: form});
+    notReadyScreen(result.file_name);
+  }catch(error){
+    uploadScreen(kind, error.message);
+  }
+}
+
+function notReadyScreen(fileName){
+  setDemo(false);
+  screen(el("section", {class: "card narrow"},
+    el("h1", {}, "Разбор полиса КАСКО"),
+    el("p", {class: "muted"}, fileName),
+    el("p", {}, "Здесь сервис покажет покрытие, исключения и франшизы из вашего договора."),
+    el("p", {class: "muted"}, "Разбор своих документов пока не подключён. Чтобы посмотреть результат с готовыми данными, откройте учебный пример."),
+    el("div", {class: "row"},
+      button("Открыть учебный пример", openExample, "primary"),
+      button("Загрузить другой полис", () => uploadScreen("policy")))));
+}
+
+/* ---------- учебный пример ---------- */
+async function openExample(){
+  try{
+    state.policy = await api("/policy");
+    const first = state.policy.events.find(e => e.selected !== false);
+    Object.assign(state, {tab: "whatif", event: first ? first.code : "road_accident", facts: {},
+                          loss: null, answer: null, ask: false});
+    documentsScreen();
+  }catch(error){
+    uploadScreen("policy", error.message);
+  }
+}
+
+function documentsScreen(){
+  setDemo(true);
+  const files = state.policy.files;
+  screen(el("section", {class: "card narrow"},
+    el("h1", {}, "Проверьте документы"),
+    el("p", {class: "muted"}, "Полис"),
+    el("div", {class: "box"}, el("strong", {}, files.policy_file),
+       button("Заменить PDF", () => uploadScreen("policy"))),
+    el("p", {}),
+    el("div", {class: "box found"},
+      el("div", {}, el("strong", {}, "Нашли правила:"), el("div", {}, el("strong", {}, files.rules_title)),
+         el("div", {class: "muted"}, files.rules_edition || "Редакция не указана в учебном комплекте")),
+      button("Заменить", () => uploadScreen("rules"))),
+    el("div", {class: "row"}, button("Разобрать полис", () => resultScreen(), "primary"))));
+}
+
+/* ---------- результат ---------- */
+const eventTitle = code => state.policy.events.find(e => e.code === code).title;
+
+function cite(item, cls){
+  return el("div", {class: "cite " + (cls || "")},
+    el("small", {}, `${item.doc} · п. ${item.clause_id}` + (item.page ? `, стр. ${item.page}` : "") +
+                    (item.kind ? ` · ${item.kind}` : "")),
+    `«${item.quote}»`);
+}
+
+function resultScreen(){
+  setDemo(true);
+  const tabs = [["plain", "Простыми словами"], ["whatif", "А если…"], ["gaps", "Пробелы в покрытии"]];
+  const body = state.tab === "plain" ? plainTab() : state.tab === "gaps" ? gapsTab() : whatIfTab();
+  app.replaceChildren(
+    el("div", {class: "title-row"},
+      el("div", {}, el("h1", {}, "Разбор полиса КАСКО"), el("div", {class: "muted"}, state.policy.files.policy_file)),
+      button("Загрузить другой полис", () => uploadScreen("policy"))),
+    el("nav", {class: "tabs"}, tabs.map(([id, text]) =>
+      button(text, () => { state.tab = id; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
+    body);
+  if (state.tab === "whatif" && !state.ask && !state.answer) runScenario();
+}
+
+async function runScenario(){
+  const request = {event: state.event, facts: {...state.facts}, loss_rub: state.loss};
+  try{
+    const answer = await postJson("/scenario", request);
+    /* Пока шёл запрос, клиент мог выбрать другое: тогда ответ уже не нужен. */
+    if (JSON.stringify(request) !== JSON.stringify({event: state.event, facts: state.facts, loss_rub: state.loss})) return;
+    state.answer = answer;
+  }catch(error){
+    state.answer = {error: error.message};
+  }
+  updateAnswer();
+}
+
+/* Меняем только ответ: кнопки слева остаются на месте и не теряют нажатие. */
+function updateAnswer(){
+  const card = document.getElementById("answer");
+  if (!card) return;
+  card.replaceWith(answerCard());
+  document.getElementById("answered").replaceWith(answeredBlock());
+}
+
+function change(patch){
+  Object.assign(state, patch, {answer: null, showMore: false});
+  resultScreen();
+}
+
+function setLoss(text){
+  const digits = text.replace(/[^\d]/g, "");
+  const loss = digits ? Number(digits) : null;
+  if (loss === state.loss) return;
+  state.loss = loss;
+  for (const preset of document.querySelectorAll("[data-sum]"))
+    preset.setAttribute("aria-pressed", String(Number(preset.dataset.sum) === loss));
+  runScenario();
+}
+
+function whatIfTab(){
+  if (state.ask) return askCard();
+  const events = el("div", {class: "row"}, state.policy.events.map(e =>
+    button(e.title, () => change({event: e.code, facts: {}, showAssumed: false}), "chip",
+           {"aria-pressed": String(e.code === state.event)})));
+  const loss = el("input", {inputmode: "numeric", placeholder: "Введите сумму", "aria-label": "Сумма ущерба",
+      value: state.loss === null ? "" : state.loss.toLocaleString("ru-RU"),
+      onchange: e => setLoss(e.target.value),
+      onkeydown: e => e.key === "Enter" && setLoss(e.target.value)});
+  const left = el("section", {class: "card"},
+    el("h2", {}, "Что случилось?"),
+    events,
+    el("div", {class: "row"}, button("Задать свой вопрос", () => { state.ask = true; resultScreen(); }, "blue")),
+    el("h3", {}, "Сумма ущерба"),
+    el("div", {class: "sum-field"}, loss, el("span", {}, "₽")),
+    el("div", {class: "row"}, state.policy.loss_presets.map(v =>
+      button(v.toLocaleString("ru-RU") + " ₽", () => change({loss: v}), "chip sum",
+             {"aria-pressed": String(v === state.loss), "data-sum": v}))),
+    answeredBlock());
+  return el("div", {class: "columns"}, left, answerCard());
+}
+
+function answeredBlock(){
+  const answered = state.answer && state.answer.answered || [];
+  const block = el("div", {id: "answered"});
+  if (answered.length) block.append(el("h3", {}, "Вы ответили"),
+    ...answered.map(a => el("span", {class: "tag"}, a.text,
+      button("✕", () => { const facts = {...state.facts}; delete facts[a.fact]; change({facts}); }, "", {"aria-label": "Убрать ответ"}))),
+    el("div", {}, button("Сбросить всё", () => change({facts: {}}), "link")));
+  return block;
+}
+
+function question(q){
+  const answer = value => change({facts: {...state.facts, [q.fact]: value}});
+  return el("div", {class: "question"}, el("span", {}, q.text),
+    el("span", {class: "answers"}, button("Да", () => answer(true)), button("Нет", () => answer(false))));
+}
+
+function answerCard(){
+  const a = state.answer;
+  const card = el("section", {class: "card", id: "answer"});
+  if (!a){ card.append(el("p", {class: "muted"}, "Считаем…")); return card; }
+  if (a.error){ card.append(el("div", {class: "error", role: "alert"}, a.error)); return card; }
+  card.append(...[
+    el("span", {class: "badge " + a.tone}, a.badge),
+    el("p", {class: "headline"}, a.headline),
+    a.condition && el("p", {class: "condition"}, a.condition),
+    a.assumed_questions.length > 0 && button(state.showAssumed ? "Скрыть" : "Это не так? Уточнить",
+        () => { state.showAssumed = !state.showAssumed; updateAnswer(); }, "link"),
+    state.showAssumed && a.assumed_questions.length > 0 && el("div", {class: "assumed"},
+        el("strong", {}, "Отметьте, если что-то было иначе:"), a.assumed_questions.map(question)),
+    a.questions.map(question),
+    a.payout_text && el("div", {class: "money"}, el("span", {class: "muted"}, "Расчётная сумма"),
+        el("b", {}, a.payout_text), el("span", {class: "muted"}, a.payout_note)),
+    !a.payout_text && a.payout_note && el("div", {class: "money"},
+        el("span", {class: "muted"}, "Почему нет расчёта"), el("div", {}, a.payout_note)),
+    a.check_yourself.length > 0 && el("div", {}, el("h3", {}, "Проверьте сами"), a.check_yourself.map(c => cite(c, "check"))),
+    a.basis.length > 0 && el("div", {}, el("h3", {}, "На чём основан ответ"), a.basis.map(c => cite(c))),
+    state.showMore && el("div", {}, el("h3", {}, "Условия, о которых мы не спрашивали"), a.more.map(c => cite(c))),
+    a.more.length > 0 && el("div", {class: "row"}, button(state.showMore ? "Свернуть" : "Все пункты и цитаты",
+        () => { state.showMore = !state.showMore; updateAnswer(); }, "blue"))
+  ].flat().filter(Boolean));
+  return card;
+}
+
+/* ---------- свой вопрос ---------- */
+function askCard(){
+  const text = el("textarea", {"aria-label": "Ваш вопрос", placeholder: "Например: машину затопило во время ливня"});
+  const out = el("div", {class: "out"});
+  const back = () => { state.ask = false; resultScreen(); };
+  async function parse(){
+    if (!text.value.trim()) return;
+    try{
+      const guess = await postJson("/question", {text: text.value});
+      out.replaceChildren(guess.event
+        ? el("div", {class: "stack"},
+            el("p", {class: "headline"}, `Похоже, речь о событии «${guess.title}». Всё верно?`),
+            el("div", {class: "row"},
+              button("Да, показать ответ", () => { state.ask = false; change({event: guess.event, facts: {}, showAssumed: false}); }, "primary"),
+              button("Нет, выбрать самому", back)))
+        : el("div", {class: "stack"},
+            el("span", {class: "badge warn"}, "Нужно уточнение"),
+            el("p", {class: "headline"}, "Не поняли вопрос"),
+            el("p", {class: "muted"}, "Укажите, что именно произошло с автомобилем. Если вам удобнее, выберите событие из списка."),
+            el("div", {class: "row"}, button("Переформулировать", () => { out.replaceChildren(); text.focus(); }),
+                                      button("Выбрать событие", back))));
+    }catch(error){
+      out.replaceChildren(el("div", {class: "error", role: "alert"}, error.message));
+    }
+  }
+  return el("section", {class: "card"},
+    el("h2", {}, "Задайте вопрос о полисе"), text,
+    el("div", {class: "row"}, button("Разобрать вопрос", parse, "primary"), button("Назад", back)), out);
+}
+
+/* ---------- простыми словами ---------- */
+function plainTab(){
+  const p = state.policy;
+  const summary = el("section", {class: "card"},
+    el("h2", {}, "Что в полисе"),
+    el("p", {}, el("strong", {}, "Страховщик: "), p.insurer, p.synthetic ? " (вымышленный)" : ""),
+    el("p", {}, el("strong", {}, "Страховая сумма: "), p.sum_insured || "в полисе не нашли"),
+    el("div", {class: "row"}, p.events.map(e => el("span", {class: "badge " + (e.selected ? "ok" : "unknown")},
+      e.title + (e.selected ? "" : e.selected === false ? ": не выбран" : ": неизвестно")))),
+    p.risks_source && cite(p.risks_source),
+    el("h3", {}, "Франшиза"),
+    p.deductibles.length ? p.deductibles.map((d, i) => el("div", {},
+        el("p", {}, p.explanation.deductible_texts[i] || `${d.size}, ${d.kind}: ${d.events.join(", ")}`),
+        cite(d.citation)))
+      : el("p", {class: "muted"}, "В полисе не нашли."));
+
+  const ready = p.explanation.ready;
+  const details = el("section", {class: "card"},
+    el("h2", {}, ready ? "Простыми словами" : "Пункты документов по рискам"),
+    !ready && el("div", {class: "note"}, "Объяснение простыми словами ещё подключается. Пока показываем пункты как есть."),
+    p.explanation.groups.map((group, index) => el("details", {open: index === 0},
+      el("summary", {}, el("strong", {}, group.title), group.summary && el("span", {class: "muted"}, group.summary)),
+      group.sections.map(section => el("div", {},
+        section.title && el("h3", {}, section.title),
+        section.items.map(item => el("div", {},
+          item.text && el("p", {}, item.text),
+          item.citations.map(c => cite(c)))))))));
+  return el("div", {class: "stack"}, summary, details);
+}
+
+/* ---------- пробелы ---------- */
+const GAP_STATUS = {gap: ["warn", "Обратите внимание"], no_data: ["unknown", "Не нашли данных"], ok: ["ok", "В порядке"]};
+
+function gapItem(item, status){
+  const [cls, label] = GAP_STATUS[status];
+  const quotes = (item.citations || []).map(c => cite(c));
+  const market = (Array.isArray(item.market) ? item.market : []).map(m =>
+    el("div", {class: "cite"}, el("small", {}, m.insurer || "Другой страховщик"),
+       m.quote || (m.citation && m.citation.quote) || ""));
+  const head = [el("span", {class: "badge " + cls}, label), el("strong", {}, item.title)];
+  /* То, на что стоит обратить внимание, показываем сразу, остальное свёрнуто. */
+  if (status === "gap") return el("div", {class: "gap"}, el("div", {class: "gap-head"}, head), quotes, market);
+  return el("details", {}, el("summary", {}, head), quotes, market);
+}
+
+function gapsTab(){
+  const gaps = state.policy.gaps;
+  if (!gaps.ready) return el("section", {class: "card"},
+    el("h2", {}, "Пробелы в покрытии"),
+    el("div", {class: "note"}, "Эта проверка ещё подключается."));
+  const compared = gaps.items.some(i => i.market && i.market.length);
+  const status = item => GAP_STATUS[item.status] ? item.status : "no_data";
+  return el("section", {class: "card"},
+    el("h2", {}, "Пробелы в покрытии"),
+    !compared && el("div", {class: "note"}, "Это проверка вашего полиса по списку, а не сравнение с другими страховщиками."),
+    Object.keys(GAP_STATUS).flatMap(key => gaps.items.filter(i => status(i) === key).map(i => gapItem(i, key))));
+}
+
+uploadScreen("policy");
+</script>
+</body>
+</html>
