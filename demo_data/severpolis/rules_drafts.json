@@ -1,0 +1,216 @@
+{
+  "4.1": {
+    "rules": [
+      {
+        "kind": "coverage",
+        "events": [
+          "road_accident"
+        ],
+        "when": [],
+        "unparsed_condition": "",
+        "quote": "в результате дорожно-транспортного происшествия"
+      }
+    ]
+  },
+  "4.2": {
+    "rules": [
+      {
+        "kind": "coverage",
+        "events": [
+          "theft"
+        ],
+        "when": [
+          {
+            "fact": "authority_certificate",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "в результате хищения (кражи, грабежа, разбоя) при подтверждении события компетентным органом"
+      }
+    ]
+  },
+  "4.3": {
+    "rules": [
+      {
+        "kind": "coverage",
+        "events": [
+          "fire"
+        ],
+        "when": [
+          {
+            "fact": "authority_certificate",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "в результате внезапного пожара, то есть неконтролируемого горения, возникшего вне специального очага, при подтверждении события компетентным органом"
+      }
+    ]
+  },
+  "4.4": {
+    "rules": [
+      {
+        "kind": "coverage",
+        "events": [
+          "natural"
+        ],
+        "when": [
+          {
+            "fact": "authority_certificate",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "в результате града, урагана, бури, ливня, наводнения, землетрясения, удара молнии или иного природного явления из этого перечня при подтверждении причины и события компетентным органом"
+      }
+    ]
+  },
+  "4.5": {
+    "rules": [
+      {
+        "kind": "coverage",
+        "events": [
+          "third_party"
+        ],
+        "when": [
+          {
+            "fact": "authority_certificate",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "в результате противоправных действий третьих лиц (в том числе умышленного повреждения, вандализма) при подтверждении события компетентным органом"
+      }
+    ]
+  },
+  "5.1": {
+    "rules": [
+      {
+        "kind": "exclusion",
+        "events": [
+          "road_accident",
+          "theft",
+          "fire",
+          "natural",
+          "third_party"
+        ],
+        "when": [
+          {
+            "fact": "intentional_damage",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома"
+      }
+    ]
+  },
+  "5.2": {
+    "rules": [
+      {
+        "kind": "exclusion",
+        "events": [
+          "road_accident",
+          "theft",
+          "fire",
+          "natural",
+          "third_party"
+        ],
+        "when": [
+          {
+            "fact": "driver_intoxicated",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "транспортным средством управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения"
+      }
+    ]
+  },
+  "5.3": {
+    "rules": [
+      {
+        "kind": "exclusion",
+        "events": [
+          "road_accident",
+          "theft",
+          "fire",
+          "natural",
+          "third_party"
+        ],
+        "when": [
+          {
+            "fact": "driver_listed",
+            "equals": false
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "транспортным средством управляло лицо, не указанное в договоре страхования в качестве допущенного к управлению, если договором установлен ограниченный список водителей"
+      }
+    ]
+  },
+  "5.4": {
+    "rules": []
+  },
+  "6.1": {
+    "rules": []
+  },
+  "6.2": {
+    "rules": []
+  },
+  "5.5": {
+    "rules": [
+      {
+        "kind": "exclusion",
+        "events": [
+          "road_accident",
+          "theft",
+          "fire",
+          "natural",
+          "third_party"
+        ],
+        "when": [
+          {
+            "fact": "driver_has_license",
+            "equals": false
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "транспортным средством управляло лицо, не имеющее права управления транспортным средством соответствующей категории"
+      }
+    ]
+  },
+  "5.6": {
+    "rules": [
+      {
+        "kind": "exclusion",
+        "events": [
+          "theft"
+        ],
+        "when": [
+          {
+            "fact": "keys_or_docs_left_in_car",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "хищение транспортного средства, если ключи или документы на него были оставлены в транспортном средстве"
+      },
+      {
+        "kind": "carve_back",
+        "events": [
+          "theft"
+        ],
+        "when": [
+          {
+            "fact": "keys_taken_by_robbery",
+            "equals": true
+          }
+        ],
+        "unparsed_condition": "",
+        "quote": "за исключением грабежа или разбоя"
+      }
+    ]
+  }
+}

@@ -1,0 +1,206 @@
+"""Сервер: ответы для экрана. Проходит и до, и после правки движка про водителя."""
+import pytest
+from fastapi.testclient import TestClient
+
+import app as server
+import presentation
+from schema import Event, Fact
+
+client = TestClient(server.app)
+DRIVER_OK = {"driver_listed": True, "driver_intoxicated": False, "driver_has_license": True}
+
+
+def ask(event, facts=None, loss=None):
+    response = client.post("/scenario", json={"event": event, "facts": facts or {}, "loss_rub": loss})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_page_is_served():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Страховой разбор" in response.text
+
+
+def test_policy_summary():
+    data = client.get("/policy").json()
+    assert data["synthetic"] is True
+    assert [e["code"] for e in data["events"]] == [e.value for e in Event]
+    assert data["sum_insured"] and data["loss_presets"][2] > 100_000
+    assert data["files"]["rules_title"]
+    assert data["explanation"]["groups"]
+
+
+def test_every_fact_has_texts():
+    assert set(presentation.QUESTIONS) == set(Fact)
+    assert set(presentation.ANSWERED) == set(Fact)
+    assert set(presentation.EVENT_TITLES) == set(Event)
+
+
+def test_unknown_facts_become_questions():
+    got = ask("road_accident")
+    assert got["verdict"] == "depends"
+    assert {"driver_intoxicated", "driver_listed"} <= {q["fact"] for q in got["questions"]}
+    assert got["payout_note"] is None
+
+
+def test_refusal_has_quote():
+    got = ask("road_accident", {**DRIVER_OK, "driver_intoxicated": True}, 100_000)
+    assert (got["badge"], got["tone"]) == ("Не покрывается", "bad")
+    assert got["basis"] and all(c["quote"] for c in got["basis"])
+    assert got["payout_text"] is None and got["condition"] is None
+
+
+def test_covered_with_deductible_and_condition():
+    got = ask("fire", {**DRIVER_OK, "authority_certificate": True}, 100_000)
+    assert got["verdict"] == "covered"
+    assert got["payout_rub"] == 70_000
+    assert "франшизу" in got["payout_note"]
+    assert "умышленно" in got["condition"]
+    assert [q["fact"] for q in got["assumed_questions"]] == ["intentional_damage"]
+    assert got["answered"]
+
+
+@pytest.mark.parametrize("event, loss, part", [
+    ("theft", 100_000, "угоне"),
+    ("fire", 9_000_000, "превышает страховую сумму"),
+])
+def test_why_sum_is_not_calculated(event, loss, part):
+    facts = {**DRIVER_OK, "authority_certificate": True, "keys_or_docs_left_in_car": False}
+    got = ask(event, facts, loss)
+    assert got["badge"] == "Покрывается, сумму не считаем"
+    assert part in got["payout_note"]
+
+
+def test_demo_quotes_are_found_in_documents():
+    model, _ = server.load_example()
+    assert model.rules and all(r.quote_verified for r in model.rules)
+    assert model.selected_events_source and "R1" in model.selected_events_source.quote
+
+
+def test_other_kinds_of_refusal():
+    model = server.load_example()[0].model_copy(deep=True)
+    model.selected_events = [Event.FIRE]
+    result = server.evaluate(model, Event.THEFT, {})
+    got = presentation.present(model, Event.THEFT, {}, None, result)
+    assert "не выбран" in got["headline"] and got["basis"]
+    facts = {"authority_certificate": False}
+    result = server.evaluate(model, Event.FIRE, facts)
+    got = presentation.present(model, Event.FIRE, facts, None, result)
+    assert "условие покрытия" in got["headline"] and got["basis"]
+
+
+def test_works_without_demo_data(monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "DEMO", tmp_path / "missing")
+    server.load_example.cache_clear()
+    try:
+        assert client.get("/policy").status_code == 200
+        for event in Event:
+            ask(event.value, loss=100_000)
+    finally:
+        server.load_example.cache_clear()
+
+
+def test_explanation_format(monkeypatch):
+    source = {"doc_role": "rules", "clause_id": "4.1", "page": 1, "quote": "цитата из пункта"}
+    phrase = {"found": True, "text": "Пожар покрыт.", "citations": [source]}
+    empty = {"event": "", "summary": "", "when_covered": [], "when_not_covered": [],
+             "carve_backs": [], "check_yourself": []}
+    events = {e.value: {**empty, "event": e.value} for e in Event}
+    events["fire"].update(
+        when_covered=[phrase, {"found": True, "text": "Фраза без цитаты."},
+                      {"found": False, "text": "Не нашли."}],
+        check_yourself=[{**phrase, "text": "Проверьте."}])
+    monkeypatch.setattr(server, "explain", lambda model: {"events": events, "deductibles": []})
+    data = client.get("/policy").json()["explanation"]
+    assert data["ready"] is True
+    fire = next(g for g in data["groups"] if g["event"] == "fire")
+    covered, check = fire["sections"]
+    assert [i["text"] for i in covered["items"]] == ["Пожар покрыт.", "Не нашли."]
+    assert covered["items"][0]["citations"][0]["doc"] == "Правила"
+    assert check["items"][0]["citations"] == []  # цитата уже показана выше
+
+
+@pytest.mark.parametrize("broken", [lambda model: 1 / 0, lambda model: ["строка"], lambda model: {}])
+def test_broken_modules_do_not_break_page(monkeypatch, broken):
+    monkeypatch.setattr(server, "explain", broken)
+    data = client.get("/policy").json()["explanation"]
+    assert data["ready"] is False and data["groups"]
+
+
+def test_real_explain_is_connected():
+    pytest.importorskip("explain")
+    data = client.get("/policy").json()["explanation"]
+    assert data["ready"] is True and len(data["groups"]) == len(Event)
+    assert all(group["sections"] for group in data["groups"])
+    assert data["deductible_texts"]
+
+
+def test_real_gaps_are_connected():
+    pytest.importorskip("gaps")
+    data = client.get("/policy").json()["gaps"]
+    assert data["ready"] is True
+    found = [i for i in data["items"] if i["status"] == "gap"]
+    assert found and all(i["citations"] for i in found)
+
+
+def test_gaps_format(monkeypatch):
+    source = {"doc_role": "policy", "clause_id": "6", "page": 1, "quote": "франшиза в полисе"}
+    monkeypatch.setattr(server, "find_gaps", lambda model: [
+        {"id": "x", "title": "Франшиза", "status": "gap", "citations": [source], "market": []}])
+    data = client.get("/policy").json()["gaps"]
+    assert data["items"][0]["citations"][0]["doc"] == "Полис"
+
+
+def test_unknown_fact_is_rejected():
+    response = client.post("/scenario", json={"event": "fire", "facts": {"moon": True}})
+    assert response.status_code == 422
+
+
+def test_condition_text_for_driver():
+    text = presentation.condition_text(
+        ["driver_has_license", "driver_intoxicated", "driver_listed", "intentional_damage"])
+    assert text == ("При условии, что вы не причиняли ущерб умышленно и никому этого не поручали, "
+                    "а если машиной в этот момент кто-то управлял, он был трезв, был допущен по полису "
+                    "и имел права.")
+    assert presentation.condition_text([]) is None
+
+
+@pytest.mark.parametrize("text, event", [
+    ("Машину затопило во время ливня", "natural"),
+    ("У меня угнали автомобиль", "theft"),
+    ("Попал в ДТП на перекрёстке", "road_accident"),
+    ("Хулиганы поцарапали дверь", "third_party"),
+    ("Машина сгорела ночью", "fire"),
+    ("Хулиганы подожгли машину", None),
+    ("Полис поможет, если что-то случится?", None),
+    ("Нужна ограда у дома", None),
+])
+def test_question_hint(text, event):
+    assert client.post("/question", json={"text": text}).json()["event"] == event
+
+
+def upload(data):
+    return client.post("/analyze", files={"file": ("a.pdf", data, "application/pdf")})
+
+
+def pdf(text=None):
+    pymupdf = pytest.importorskip("pymupdf")
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        if text:
+            page.insert_text((72, 72), text)
+        return doc.tobytes()
+
+
+def test_upload_rejects_not_pdf():
+    assert upload(b"hello").status_code == 400
+
+
+def test_upload_rejects_scan():
+    assert upload(pdf()).status_code == 422
+
+
+def test_upload_never_shows_example_as_users_policy():
+    response = upload(pdf("KASKO policy"))
+    assert response.json() == {"status": "not_ready", "file_name": "a.pdf"}
