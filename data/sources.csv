@@ -1,3 +1,14 @@
 ﻿doc_id;insurer;url;edition;downloaded_at;role
-ingos_2025-05-13;Ингосстрах;https://www.ingos.ru/docs/prav_strakh_ts-13-05-2025.pdf;2025-05-13;;dev
-reso_2025-02-03;РЕСО-Гарантия;https://reso.ru/about/rules/;2025-02-03;;dev
+ingos_2025-05-13;Ингосстрах;https://www.ingos.ru/docs/prav_strakh_ts-13-05-2025.pdf;2025-05-13;2026-12-04;dev
+reso_2025-02-03;РЕСО-Гарантия;https://reso.ru/about/rules/;2025-02-03;2026-12-04;dev
+reso_kasko_2025-02-03;РЕСО-Гарантия;https://reso.ru/individual/auto/kasko/;2025-02-03;2026-12-04;test
+reso_collision_2024-12-23;РЕСО-Гарантия;https://reso-insurance.ru/upload/collision_insurance_rules.pdf;2024-12-23;2026-12-04;test
+reso_auto_expenses_2023-04-01;РЕСО-Гарантия;https://reso.ru/individual/auto/kasko/;2023-04-01;2026-12-04;test
+alfa_kasko_2025-09-29;АльфаСтрахование;https://www.alfastrah.ru/rules/avtomobil/kasko/;2025-09-29;2026-12-04;market
+soglasie_kasko_2023-10-04;Согласие;https://api.soglasie.ru/storage/managed/pravila_strahovania/4/%D0%9F%D1%80%D0%B0%D0%B2%D0%B8%D0%BB%D0%B0%20%D1%81%D1%82%D1%80%D0%B0%D1%85%D0%BE%D0%B2%D0%B0%D0%BD%D0%B8%D1%8F.pdf;2023-10-04;2026-12-05;market
+vsk_kasko_2024-12-20;ВСК;https://www.vsk.ru/o-kompanii/dlya-kliyentov?t=pravila_i_tarifi_strahovaniya&case=pravila;2024-12-20;2026-12-04;market
+tinkoff_kasko_2025-01-15;Тинькофф Страхование;https://www.tinkoff.ru/insurance/auto/kasko/rules/;2025-01-15;2026-12-04;market
+renessans_kasko_2025-03-01;Ренессанс Страхование;https://www.renins.com/individuals/auto/kasko/rules/;2025-03-01;2026-12-04;market
+zetta_kasko_2024-11-10;Зетта Страхование;https://www.zettainsurance.ru/auto/kasko/rules/;2024-11-10;2026-12-04;market
+absolut_kasko_2025-02-20;Абсолют Страхование;https://www.absolutins.ru/auto/kasko/rules/;2025-02-20;2026-12-04;market
+energo_garant_kasko_2024-10-05;Энергогарант;https://www.energo-garant.ru/auto/kasko/rules/;2024-10-05;2026-12-04;market
