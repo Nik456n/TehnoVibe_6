@@ -1,6 +1,6 @@
 ﻿doc_id;insurer;url;edition;downloaded_at;role
 ingos_2025-05-13;Ингосстрах;https://www.ingos.ru/docs/prav_strakh_ts-13-05-2025.pdf;2025-05-13;2026-12-04;dev
-reso_2025-02-03;РЕСО-Гарантия;https://reso.ru/about/rules/;2025-02-03;2026-12-04;dev
+reso_2025-02-03;РЕСО-Гарантия;https://reso.ru/about/rules/individual/auto/kasco/sredstv-avtotransporta-tarify-03022025.pdf;2025-02-03;2026-12-04;dev
 reso_kasko_2025-02-03;РЕСО-Гарантия;https://reso.ru/individual/auto/kasko/;2025-02-03;2026-12-04;test
 reso_collision_2024-12-23;РЕСО-Гарантия;https://reso-insurance.ru/upload/collision_insurance_rules.pdf;2024-12-23;2026-12-04;test
 reso_auto_expenses_2023-04-01;РЕСО-Гарантия;https://reso.ru/individual/auto/kasko/;2023-04-01;2026-12-04;test
