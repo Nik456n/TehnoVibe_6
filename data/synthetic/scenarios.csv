@@ -1,0 +1,19 @@
+﻿case_id;doc_id;event;facts;expected_verdict;clause_id;comment
+SC-01;severpolis_demo;road_accident;driver_listed=да, driver_intoxicated=нет, driver_has_license=да, authority_certificate=да;covered;4.1;"ДТП; водитель допущен и трезв, документы компетентного органа получены."
+SC-02;severpolis_demo;road_accident;driver_listed=да, driver_intoxicated=да, driver_has_license=да;not_covered;5.2;Опьянение водителя является основанием исключения.
+SC-03;severpolis_demo;road_accident;driver_listed=да, driver_has_license=да;depends;5.2;Неизвестно, был ли водитель в состоянии опьянения.
+SC-04;severpolis_demo;theft;authority_certificate=да, keys_or_docs_left_in_car=нет, keys_taken_by_robbery=нет;covered;4.2;"Получен подтверждающий документ компетентного органа; одного обращения в полицию недостаточно."
+SC-05;severpolis_demo;theft;keys_or_docs_left_in_car=да, keys_taken_by_robbery=нет, authority_certificate=да;not_covered;5.6;"Ключи оставлены в автомобиле; исключение для грабежа или разбоя не применяется."
+SC-06;severpolis_demo;theft;keys_or_docs_left_in_car=нет;depends;4.2;Неизвестно, подтверждено ли хищение компетентным органом.
+SC-07;severpolis_demo;fire;driver_intoxicated=нет, intentional_damage=нет, authority_certificate=да;covered;4.3;"Подтверждён внезапный пожар; умышленное причинение ущерба отсутствует."
+SC-08;severpolis_demo;fire;intentional_damage=да, authority_certificate=да;not_covered;5.1;Страхователь умышленно поджёг автомобиль.
+SC-09;severpolis_demo;fire;intentional_damage=нет;depends;4.3;Не установлено, был ли внезапный пожар или постепенное тление/дефект.
+SC-10;severpolis_demo;natural;authority_certificate=да, intentional_damage=нет;covered;4.4;Причина повреждений подтверждена как град.
+SC-11;severpolis_demo;natural;intentional_damage=да, authority_certificate=да;not_covered;5.1;Повреждения нанесены страхователем умышленно.
+SC-12;severpolis_demo;natural;;depends;4.4;Не установлено, вызваны ли повреждения градом или другим природным явлением из перечня.
+SC-13;severpolis_demo;third_party;authority_certificate=да, intentional_damage=нет;covered;4.5;"Противоправные действия совершены третьим лицом; событие подтверждено."
+SC-14;severpolis_demo;third_party;authority_certificate=да, intentional_damage=да;not_covered;5.1;"Ущерб организован страхователем; применяется исключение об умышленных действиях."
+SC-15;severpolis_demo;third_party;;depends;4.5;Не установлено, было ли повреждение результатом противоправных действий третьего лица.
+SC-16;severpolis_demo;road_accident;driver_listed=нет, driver_intoxicated=нет, driver_has_license=да;not_covered;5.3;За рулём находился водитель, не указанный в ограниченном списке полиса.
+SC-17;severpolis_demo;theft;keys_or_docs_left_in_car=да, keys_taken_by_robbery=да, authority_certificate=да;covered;5.6;"Ключи отняты в результате разбоя; действует прямо указанная оговорка-исключение из запрета."
+SC-18;severpolis_demo;road_accident;driver_listed=да, driver_intoxicated=нет, driver_has_license=нет;not_covered;5.5;"У водителя нет прав нужной категории."
