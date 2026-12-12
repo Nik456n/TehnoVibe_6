@@ -12,3 +12,4 @@ data/private/
 data/raw/*.pdf
 out/
 reports/*.json
+batch_results/
