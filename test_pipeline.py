@@ -36,7 +36,7 @@ SYNTHETIC_SCENARIOS = [
 
 def test_analyze_severpolis_returns_expected_contract():
     res = pipeline.analyze(DEMO_DIR)
-    assert set(res) == {"policy", "explanation", "gaps", "unresolved"}
+    assert set(res) == {"policy", "explanation", "gaps", "unresolved", "other_notes"}
     assert res["unresolved"] == []
 
     policy = PolicyModel.model_validate_json(res["policy"].model_dump_json())

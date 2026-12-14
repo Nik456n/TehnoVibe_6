@@ -123,7 +123,9 @@ def test_article_numbering_and_cross_page_merge():
 def test_cli_writes_utf8_json(tmp_path):
     out_path = tmp_path / "out" / "rules.clauses.json"
     proc = subprocess.run(
-        [sys.executable, str(HERE / "pdf_parser.py"), str(SYNTHETIC_RULES_PDF), str(out_path)],
+        # -X utf8: на Windows дочерний Python пишет в канал в кодировке консоли (cp1251),
+        # а тест читает вывод как UTF-8. Режим UTF-8 делает кодировку одинаковой везде.
+        [sys.executable, "-X", "utf8", str(HERE / "pdf_parser.py"), str(SYNTHETIC_RULES_PDF), str(out_path)],
         capture_output=True,
         text=True,
         encoding="utf-8",

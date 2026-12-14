@@ -28,7 +28,7 @@ RESULTS_DIR = ROOT / "batch_results"
 
 def build_contract():
     """Подключает enum и модели из schema.py и строит JSON Schema для GigaChat."""
-    from schema import Condition, Event, Fact
+    from schema import DRAFT_KINDS, OTHER_TOPICS, Condition, Event, Fact
 
     schema = {
         "type": "object",
@@ -38,7 +38,7 @@ def build_contract():
                 "items": {
                     "type": "object",
                     "properties": {
-                        "kind": {"type": "string", "enum": ["coverage", "exclusion", "carve_back"]},
+                        "kind": {"type": "string", "enum": list(DRAFT_KINDS)},
                         "events": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": [e.value for e in Event]}},
                         "when": {
                             "type": "array",
@@ -53,6 +53,8 @@ def build_contract():
                         },
                         "unparsed_condition": {"type": "string"},
                         "quote": {"type": "string"},
+                        # Только для kind=other; пустая строка = тема не указана.
+                        "topic": {"type": "string", "enum": ["", *OTHER_TOPICS]},
                     },
                     "required": ["kind", "events", "when", "unparsed_condition", "quote"],
                 },
@@ -62,11 +64,12 @@ def build_contract():
     }
 
     class ExtractedRule(BaseModel):
-        kind: Literal["coverage", "exclusion", "carve_back"]
+        kind: Literal["coverage", "exclusion", "carve_back", "other"]
         events: list[Event]
         when: list[Condition]
         unparsed_condition: str
         quote: str
+        topic: Literal["", "deductible", "contract_condition", "premium_refund", "obligation"] = ""
 
     class Extraction(BaseModel):
         rules: list[ExtractedRule]
