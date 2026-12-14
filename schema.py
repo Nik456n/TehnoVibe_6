@@ -7,7 +7,7 @@
 """
 import sys
 from enum import Enum
-from typing import Literal, Optional
+from typing import Literal, Optional, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -45,6 +45,18 @@ ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT: dict[Fact, bool] = {
 }
 
 
+# Виды правил, которые попадают в модель полиса и которые читает движок.
+RuleKind = Literal["coverage", "exclusion", "carve_back"]  # carve_back = «за исключением…»
+RULE_KINDS = get_args(RuleKind)
+# Что нейросеть может вернуть про один пункт: к трём видам правил добавляется `other` —
+# пункт не про покрытие и запреты (франшиза, срок договора, возврат премии, обязанности).
+# Такой пункт в правила полиса НЕ попадает, а записывается отдельно как OtherNote.
+DRAFT_KINDS = RULE_KINDS + ("other",)
+# Тема пункта `other`. Необязательна: если нейросеть не уверена, тему не указывают.
+OtherTopic = Literal["deductible", "contract_condition", "premium_refund", "obligation"]
+OTHER_TOPICS = get_args(OtherTopic)
+
+
 class Verdict(str, Enum):
     COVERED = "covered"
     NOT_COVERED = "not_covered"
@@ -71,7 +83,7 @@ class Condition(Strict):
 
 class Rule(Strict):
     rule_id: str
-    kind: Literal["coverage", "exclusion", "carve_back"]  # carve_back = «за исключением…»
+    kind: RuleKind
     events: list[Event] = Field(min_length=1)
     when: list[Condition] = []                 # все условия сразу (И); для ИЛИ — два правила
     unparsed_condition: Optional[str] = None   # условие, которого нет в словаре Fact
@@ -79,6 +91,7 @@ class Rule(Strict):
     overrides: Optional[str] = None            # правило полиса заменяет пункт Правил
     source: Source
     quote_verified: bool = False               # ставит программная проверка цитаты
+    quote_repaired: bool = False               # цитату программа поправила до дословной (см. assemble)
 
     @field_validator("unparsed_condition")
     @classmethod
@@ -100,6 +113,20 @@ class Deductible(Strict):
         if (self.amount_rub is None) == (self.percent_of_sum is None):
             raise ValueError("нужно ровно одно из amount_rub / percent_of_sum")
         return self
+
+
+class OtherNote(Strict):
+    """Пункт вне разбора на покрытие и запреты: франшиза, срок договора, возврат премии, обязанности.
+
+    В вердикты не участвует: движок и объяснение эту запись не читают. Она нужна, чтобы такие
+    пункты не терялись и не превращались в правила (обязанность страхователя — не покрытие).
+    """
+    note_id: str
+    topic: Optional[OtherTopic] = None
+    events: list[Event] = []
+    source: Source
+    quote_verified: bool = False
+    quote_repaired: bool = False
 
 
 class PolicyModel(Strict):
