@@ -56,6 +56,26 @@ def load_folder(folder: str | pathlib.Path) -> tuple[list[dict[str, Any]], dict[
     return documents, policy_terms
 
 
+def document_from_pdf(
+    path: str | pathlib.Path,
+    doc_id: str,
+    doc_role: str,
+) -> dict[str, Any]:
+    """PDF -> документ для сборки (`assemble.assemble`).
+
+    `clauses` — все пункты документа: по ним сборка проверяет цитаты и связывает оговорки.
+    `to_extract` — номера пунктов, которые стоит отправить в нейросеть (риски и исключения).
+    Пустой `clauses` значит, что в PDF нет текстового слоя (скан) или структура не распознана.
+    """
+    if doc_role not in ("policy", "addendum", "rules"):
+        raise ValueError(f"doc_role должен быть policy, addendum или rules, получено {doc_role!r}")
+    import pdf_parser  # PyMuPDF нужен только для разбора PDF, сайту на демо-данных он не нужен
+
+    clauses = pdf_parser.parse(path)
+    to_extract = [str(c["clause_id"]) for c in pdf_parser.select_sections(clauses)]
+    return {"doc_id": doc_id, "doc_role": doc_role, "clauses": clauses, "to_extract": to_extract}
+
+
 def analyze_documents(
     documents: list[dict[str, Any]],
     *,
@@ -70,6 +90,7 @@ def analyze_documents(
         "explanation": explain.explain(policy),
         "gaps": gaps.find_gaps(policy, market_models=market_models),
         "unresolved": assembled["unresolved"],
+        "other_notes": assembled["other_notes"],
     }
 
 
