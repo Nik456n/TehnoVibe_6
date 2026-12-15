@@ -253,7 +253,7 @@ def extract_document(
                     aborted = True
                     print(
                         f"Остановлено: {consecutive_errors} пунктов подряд закончились ошибкой — "
-                        "проверь ключ GIGACHAT_CREDENTIALS и квоту."
+                        f"проверь ключ GIGACHAT_CREDENTIALS и квоту. Последняя ошибка: {err[:200]}"
                     )
                     break
     finally:
@@ -273,7 +273,12 @@ def extract_document(
     return doc
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    client: Any = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
@@ -295,7 +300,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     doc = pipeline.document_from_pdf(args.pdf_path, args.doc_id, args.role)
-    extract_document(doc, cache_dir=args.cache_dir, model=args.model, temperature=args.temperature)
+    extract_document(
+        doc,
+        client=client,
+        cache_dir=args.cache_dir,
+        model=args.model,
+        temperature=args.temperature,
+        sleep_fn=sleep_fn,
+    )
+    if doc.get("aborted"):
+        print("Прогон остановлен, карточка НЕ записана. Запусти ещё раз: успешные пункты возьмутся из кэша.")
+        return 2
     assembled = assemble.assemble(
         [doc],
         insurer=args.insurer or args.doc_id,

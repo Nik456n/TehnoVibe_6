@@ -322,3 +322,34 @@ def test_success_resets_consecutive_errors_counter(tmp_path):
     assert "5.9" in doc["rule_drafts"]
 
 
+def test_main_returns_2_and_does_not_write_out_on_abort(tmp_path, capsys):
+    """Если клиент всегда падает, main возвращает 2, не создаёт --out и печатает обрезанную ошибку."""
+    out_path = tmp_path / "cards" / "sev.json"
+    long_tail = "X" * 250
+
+    def always_fail(_req, _n):
+        raise RuntimeError(f"429 Too Many Requests: {long_tail}")
+
+    rc = extract.main(
+        [
+            str(SYNTH_RULES_PDF),
+            "--doc-id", "sev",
+            "--role", "rules",
+            "--out", str(out_path),
+            "--cache-dir", str(tmp_path / "cache"),
+        ],
+        client=FakeGigaChat(always_fail),
+        sleep_fn=lambda _d: None,
+    )
+    out = capsys.readouterr().out
+
+    assert rc == 2
+    assert not out_path.exists()
+    assert "проверь ключ GIGACHAT_CREDENTIALS и квоту" in out
+    assert "429 Too Many Requests" in out
+    assert "карточка НЕ записана" in out
+    # Последняя ошибка обрезается до 200 символов (хвост из 250 'X' целиком не попадает)
+    assert long_tail not in out
+
+
+
