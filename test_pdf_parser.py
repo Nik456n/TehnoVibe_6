@@ -179,3 +179,33 @@ def test_reso_key_clauses_and_select_sections():
     for cid in ("4.1.1", "4.1.1.1", "4.1.2", "4.1.2.1", "4.2.6", "4.2.8", "4.2.15"):
         assert cid in by_id, f"РЕСО: не найден {cid}"
         assert cid in selected_ids, f"РЕСО: {cid} не попал в select_sections"
+
+
+def test_dot_mode_handles_cover_toc_early_annex_paragraph_and_twopart_heading():
+    """Титульное оглавление без отточия, Приложение до основного текста, §-разделы и заголовки с точкой."""
+    page_items = [
+        # Титульное оглавление без отточия и упоминание приложения на стр. 1
+        (1, "1. Общие положения"),
+        (1, "2. Страховые риски"),
+        (1, "Приложение № 9"),
+        # Реальный текст правил с стр. 2
+        (2, "1. ОБЩИЕ ПОЛОЖЕНИЯ"),
+        (2, "1.1. Настоящие правила регулируют страхование."),
+        (3, "§2. СТРАХОВОЙ СЛУЧАЙ, СТРАХОВОЙ РИСК"),
+        (3, "2.1. Покрывается ДТП."),
+        (4, "3. СТРАХОВЫЕ СЛУЧАИ. СТРАХОВЫЕ РИСКИ"),
+        (4, "3.1. Покрывается угон автомобиля."),
+        (4, "3.1. Продолжение ошибочно продублированного номера."),
+    ]
+    clauses = pdf_parser._parse_dot_mode(page_items)
+    ids = [c["clause_id"] for c in clauses]
+    assert ids == ["1.1", "2.1", "3.1"]
+    assert all(not cid.startswith("прил.") for cid in ids)
+
+    by_id = {c["clause_id"]: c for c in clauses}
+    assert by_id["2.1"]["title"] == "СТРАХОВОЙ СЛУЧАЙ, СТРАХОВОЙ РИСК"
+    assert by_id["3.1"]["title"] == "СТРАХОВЫЕ СЛУЧАИ. СТРАХОВЫЕ РИСКИ"
+
+    selected_ids = [c["clause_id"] for c in pdf_parser.select_sections(clauses)]
+    assert selected_ids == ["2.1", "3.1"]
+

@@ -55,6 +55,7 @@ _REF_ART_RE = re.compile(
 
 _SELECT_TITLE_POSITIVE_RE = re.compile(
     r"(?:страхов\w*\s+риск|страхов\w*\s+случа|исключени|не\s+явля\w+\s+страхов"
+    r"|не\s*страхов\w*\s+случа"
     r"|основани\w*\s+(?:для\s+)?отказ|освобождени\w*\s+от\s+выплат"
     r"|отказ\w*\s+в\s+(?:страховой\s+)?выплат|застрахованн\w*\s+риск)",
     re.IGNORECASE,
@@ -227,7 +228,7 @@ def _parse_article_mode(page_items: list[tuple[int, str]]) -> list[dict[str, Any
 
     for pno, line in items:
         m_annex = _ANNEX_RE.match(line)
-        if m_annex and len(line) < 90:
+        if m_annex and len(line) < 90 and (clauses or current is not None):
             _flush()
             current_annex = m_annex.group(1)
             current_article_id = None
@@ -313,13 +314,17 @@ def _preprocess_dot_lines(page_items: list[tuple[int, str]]) -> list[tuple[int, 
 
 
 def _is_section_heading_rest(rest: str) -> bool:
-    if len(rest) > 100:
+    if len(rest) > 110 or rest.endswith((";", ":")):
         return False
-    if rest.endswith((".", ";", ":")):
-        return False
-    if ". " in rest:
-        return False
-    return True
+    if ". " not in rest and not rest.endswith("."):
+        return True
+    stripped = rest.rstrip(".")
+    letters = [ch for ch in stripped if ch.isalpha()]
+    if letters and all(ch.isupper() for ch in letters):
+        return True
+    if len(stripped) <= 70 and len(stripped.split()) <= 8 and not rest.endswith("."):
+        return True
+    return False
 
 
 def _parse_dot_mode(page_items: list[tuple[int, str]]) -> list[dict[str, Any]]:
@@ -329,6 +334,7 @@ def _parse_dot_mode(page_items: list[tuple[int, str]]) -> list[dict[str, Any]]:
     section_titles: dict[str, str] = {}
     current_annex: str | None = None
     max_top_section = 0
+    seen_multilevel = False
     seen_clause_ids: set[str] = set()
 
     def _flush() -> None:
@@ -342,11 +348,20 @@ def _parse_dot_mode(page_items: list[tuple[int, str]]) -> list[dict[str, Any]]:
 
     for pno, line in items:
         m_annex = _ANNEX_RE.match(line)
-        if m_annex and len(line) < 90:
+        if m_annex and len(line) < 90 and (clauses or seen_multilevel):
             _flush()
             current_annex = m_annex.group(1)
             section_titles = {}
             max_top_section = 0
+            continue
+
+        m_par = _PARAGRAPH_RE.match(line)
+        if m_par and len(line) < 150:
+            _flush()
+            par_num = m_par.group(1).split(".")[0]
+            par_title = m_par.group(2).strip()
+            if par_title:
+                section_titles[par_num] = par_title
             continue
 
         m_dot = _DOT_CLAUSE_RE.match(line)
@@ -355,12 +370,34 @@ def _parse_dot_mode(page_items: list[tuple[int, str]]) -> list[dict[str, Any]]:
             rest = m_dot.group(2).strip()
             parts = raw_num.split(".")
             first_num = int(parts[0])
+
+            # Сброс титульного оглавления без отточия (1..N на стр. 1 без подпунктов),
+            # когда далее начинается реальный раздел 1.
+            if (
+                current_annex is None
+                and len(parts) == 1
+                and first_num == 1
+                and not seen_multilevel
+                and max_top_section >= 2
+            ):
+                clauses.clear()
+                seen_clause_ids.clear()
+                section_titles.clear()
+                current = None
+                max_top_section = 0
+
             prefix = f"прил.{current_annex} " if current_annex else ""
             candidate_id = f"{prefix}{raw_num}"
 
             # Верхнеуровневый номер раздела не может прыгать назад (например, строки таблицы тарифов 1., 2. в конце).
             is_backwards_top = len(parts) == 1 and first_num <= max_top_section
-            if first_num <= 99 and not is_backwards_top and candidate_id not in seen_clause_ids:
+            is_same_as_current = current is not None and candidate_id == current["clause_id"]
+            if (
+                first_num <= 99
+                and not is_backwards_top
+                and not is_same_as_current
+                and candidate_id not in seen_clause_ids
+            ):
                 _flush()
                 if len(parts) == 1:
                     max_top_section = first_num
@@ -373,6 +410,7 @@ def _parse_dot_mode(page_items: list[tuple[int, str]]) -> list[dict[str, Any]]:
                         title = section_titles.get(parts[0], "")
                         text_lines = [rest]
                 else:
+                    seen_multilevel = True
                     if first_num > max_top_section:
                         max_top_section = first_num
                     parent_id = f"{prefix}{'.'.join(parts[:-1])}"
