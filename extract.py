@@ -11,7 +11,8 @@ import json
 import os
 import pathlib
 import sys
-from typing import Any
+import time
+from typing import Any, Callable
 
 from pydantic import ValidationError
 
@@ -23,11 +24,25 @@ ROOT = pathlib.Path(__file__).resolve().parent
 PROMPT_PATH = ROOT / "prompt.txt"
 DEFAULT_MODEL = "GigaChat-3-Ultra"
 DEFAULT_CACHE_DIR = pathlib.Path("cache")
+DEFAULT_RETRY_DELAY = 2.5
+DEFAULT_MAX_CONSECUTIVE_ERRORS = 5
 
 
-def _cache_key(model: str, system_prompt: str, clause_text: str) -> str:
+def _cache_key(
+    model: str,
+    system_prompt: str,
+    clause_text: str,
+    schema: dict[str, Any],
+    temperature: float,
+) -> str:
     payload = json.dumps(
-        {"model": model, "prompt": system_prompt, "text": clause_text},
+        {
+            "model": model,
+            "prompt": system_prompt,
+            "schema": json.dumps(schema, ensure_ascii=False, sort_keys=True),
+            "temperature": float(temperature),
+            "text": clause_text,
+        },
         ensure_ascii=False,
         sort_keys=True,
     )
@@ -106,12 +121,15 @@ def _extract_single_clause(
     schema: dict[str, Any],
     extraction_model: Any,
     retries: int,
+    *,
+    retry_delay: float = DEFAULT_RETRY_DELAY,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> tuple[list[dict[str, Any]] | None, int, str]:
     user_message = _build_user_message(doc, clause)
     total_tokens = 0
     last_error = ""
 
-    for _attempt in range(retries + 1):
+    for attempt in range(retries + 1):
         try:
             req = _build_chat_request(model, temperature, system_prompt, user_message, schema)
             response = client.chat(req)
@@ -127,6 +145,9 @@ def _extract_single_clause(
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {str(exc)[:500]}"
 
+        if attempt < retries and retry_delay > 0:
+            sleep_fn(retry_delay)
+
     return None, total_tokens, last_error
 
 
@@ -138,11 +159,15 @@ def extract_document(
     model: str = DEFAULT_MODEL,
     temperature: float = 0.01,
     retries: int = 2,
+    retry_delay: float = DEFAULT_RETRY_DELAY,
+    max_consecutive_errors: int = DEFAULT_MAX_CONSECUTIVE_ERRORS,
+    sleep_fn: Callable[[float], None] = time.sleep,
     prompt_path: str | pathlib.Path = PROMPT_PATH,
 ) -> dict[str, Any]:
     """Извлекает правила для каждого пункта из `doc["to_extract"]` и кладёт их в `doc["rule_drafts"]`.
 
-    Возвращает тот же словарь `doc`, дополненный полями `rule_drafts`, `errors`, `tokens`, `cache_hits`.
+    Возвращает тот же словарь `doc`, дополненный полями `rule_drafts`, `errors`, `tokens`,
+    `cache_hits`, `aborted`.
     """
     system_prompt = pathlib.Path(prompt_path).read_text(encoding="utf-8")
     schema, extraction_model = batch_extract.build_contract()
@@ -155,6 +180,8 @@ def extract_document(
     errors: list[dict[str, Any]] = []
     total_tokens = 0
     cache_hits = 0
+    consecutive_errors = 0
+    aborted = False
 
     own_client = None
     active_client = client
@@ -173,7 +200,7 @@ def extract_document(
                 continue
 
             cache_file = (
-                cache_root / f"{_cache_key(model, system_prompt, clause_text)}.json"
+                cache_root / f"{_cache_key(model, system_prompt, clause_text, schema, temperature)}.json"
                 if cache_root is not None
                 else None
             )
@@ -204,20 +231,31 @@ def extract_document(
                 schema,
                 extraction_model,
                 retries,
+                retry_delay=retry_delay,
+                sleep_fn=sleep_fn,
             )
             total_tokens += tokens
 
             if rules is not None:
+                consecutive_errors = 0
                 rule_drafts[cid] = {"rules": rules}
                 if cache_file is not None:
                     _write_cache(cache_file, model, cid, rules)
             else:
+                consecutive_errors += 1
                 errors.append({
                     "clause_id": cid,
                     "error": err,
                     "attempts": retries + 1,
                 })
                 rule_drafts[cid] = {"error": err}
+                if consecutive_errors >= max_consecutive_errors:
+                    aborted = True
+                    print(
+                        f"Остановлено: {consecutive_errors} пунктов подряд закончились ошибкой — "
+                        f"проверь ключ GIGACHAT_CREDENTIALS и квоту. Последняя ошибка: {err[:200]}"
+                    )
+                    break
     finally:
         if own_client is not None:
             own_client.__exit__(None, None, None)
@@ -226,6 +264,7 @@ def extract_document(
     doc["errors"] = errors
     doc["tokens"] = total_tokens
     doc["cache_hits"] = cache_hits
+    doc["aborted"] = aborted
 
     print(
         f"Токенов: {total_tokens} "
@@ -234,7 +273,12 @@ def extract_document(
     return doc
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    client: Any = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
@@ -249,13 +293,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--out", required=True, type=pathlib.Path, help="Куда сохранить JSON с карточками")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Модель GigaChat (по умолчанию {DEFAULT_MODEL})")
+    parser.add_argument("--temperature", type=float, default=0.01, help="Температура генерации")
     parser.add_argument("--cache-dir", type=pathlib.Path, default=DEFAULT_CACHE_DIR, help="Папка кэша")
     parser.add_argument("--insurer", default=None, help="Название страховщика для PolicyModel")
     parser.add_argument("--synthetic", action="store_true", help="Пометить документ как учебный")
     args = parser.parse_args(argv)
 
     doc = pipeline.document_from_pdf(args.pdf_path, args.doc_id, args.role)
-    extract_document(doc, cache_dir=args.cache_dir, model=args.model)
+    extract_document(
+        doc,
+        client=client,
+        cache_dir=args.cache_dir,
+        model=args.model,
+        temperature=args.temperature,
+        sleep_fn=sleep_fn,
+    )
+    if doc.get("aborted"):
+        print("Прогон остановлен, карточка НЕ записана. Запусти ещё раз: успешные пункты возьмутся из кэша.")
+        return 2
     assembled = assemble.assemble(
         [doc],
         insurer=args.insurer or args.doc_id,
