@@ -42,9 +42,13 @@ KIND_TITLES = {
     "carve_back": "Оговорка «за исключением»",
     "selected_events": "Выбранные риски",
     "deductible": "Франшиза",
+    "sum_insured": "Страховая сумма",
 }
 
 DOC_TITLES = {"policy": "Полис", "rules": "Правила", "addendum": "Доп. соглашение"}
+
+# Параметры полиса, которые клиент указал сам (см. user_terms.py): это не цитата из документа.
+USER_CLAUSE_ID = "user"
 
 _DRIVER_CONDITIONS = {
     "driver_intoxicated": "был трезв",
@@ -59,6 +63,15 @@ def money(value: float) -> str:
 
 
 def citation(item: dict[str, Any]) -> dict[str, Any]:
+    if item.get("clause_id") == USER_CLAUSE_ID:
+        return {
+            "doc": "Ваши данные",
+            "clause_id": "",
+            "page": None,
+            "quote": item["quote"],
+            "kind": KIND_TITLES.get(item.get("kind"), ""),
+            "by_user": True,
+        }
     return {
         "doc": DOC_TITLES.get(item.get("doc_role"), "Документ"),
         "clause_id": item["clause_id"],
@@ -178,7 +191,10 @@ def present(
             headline = f"{title}: нужно проверить условие вручную."
     else:
         badge, tone = "Нет данных", "unknown"
-        headline = f"{title}: в документах не нашли условий, по которым можно ответить."
+        if (1, "no_data") in steps:
+            headline = f"{title}: неизвестно, входит ли этот риск в ваш полис."
+        else:
+            headline = f"{title}: в документах не нашли условий, по которым можно ответить."
 
     covered = verdict == "covered"
     return {
@@ -201,6 +217,8 @@ def present(
         "check_yourself": check,
         "basis": basis,
         "more": more,
+        # Список рисков полиса неизвестен: экран предложит клиенту указать его самому.
+        "needs_terms": (1, "no_data") in steps,
     }
 
 

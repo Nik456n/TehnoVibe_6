@@ -28,6 +28,7 @@ import usage_limit
 from assemble import assemble
 from engine import evaluate
 from schema import Event, PolicyModel
+from user_terms import UserTermsIn, apply_user_terms, is_user_source
 
 ROOT = pathlib.Path(__file__).parent
 DEMO = ROOT / "demo_data" / "severpolis"
@@ -53,14 +54,25 @@ document_from_pdf = _optional("pipeline", "document_from_pdf")
 extract_document = _optional("extract", "extract_document")
 explain = _optional("explain", "explain")
 find_gaps = _optional("gaps", "find_gaps")
+read_policy_terms = _optional("policy_terms_reader", "read_policy_terms")
 
 MAX_UPLOADED_POLICIES = 32
 MAX_EXTRACT_CLAUSES = 60  # больше пунктов в нейросеть не отправляем: долго и дорого
 UPLOAD_NOTICE = (
-    "Пробный разбор. Мы прочитали пункты документа, но выбранные риски, сумму и франшизу "
-    "из PDF пока не извлекаем, поэтому ответы в «А если» могут быть «нет данных»."
+    "Пробный разбор. Условия и исключения прочитаны из вашего PDF. Какие риски куплены, "
+    "на какую сумму и с какой франшизой, проверьте и подтвердите: без этого «А если» не ответит."
+)
+UPLOAD_NOTICE_FOUND = (
+    "Условия и исключения прочитаны из вашего PDF. Риски, сумма и франшиза найдены в полисе "
+    "(с цитатами), но вы их ещё не подтвердили."
+)
+UPLOAD_NOTICE_WITH_TERMS = (
+    "Условия и исключения прочитаны из вашего PDF. Риски, сумма и франшиза: то, что мы нашли в полисе "
+    "(с цитатой), и то, что указали вы («Ваши данные»)."
 )
 _UPLOADED_POLICIES: OrderedDict[str, PolicyModel] = OrderedDict()
+_UPLOADED_META: dict[str, dict[str, str]] = {}
+_UPLOADED_READ: dict[str, dict[str, Any]] = {}  # что прочитали из полиса: цитата суммы, подсказки, подтверждение
 _UPLOADED_LOCK = threading.Lock()
 
 app = FastAPI(title="Страховой разбор")
@@ -190,13 +202,21 @@ def _policy_payload(
     *,
     policy_id: str | None = None,
     file_name: str | None = None,
+    read: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     selected = model.selected_events
     base = model.sum_insured_rub or 1_000_000
+    by_user = is_user_source(model.selected_events_source)
+    read = read or {}
     payload: dict[str, Any] = {
         "files": meta,
         "insurer": model.insurer,
         "synthetic": model.synthetic,
+        # Загруженный полис без списка рисков: экран просит клиента указать условия полиса.
+        "needs_terms": policy_id is not None and selected is None,
+        # Риски, сумму и франшизу указал клиент, а не прочитали из документа.
+        "terms_by_user": by_user,
+        "payout_blocked": model.payout_blocked,
         "events": [
             {"code": e.value, "title": presentation.EVENT_TITLES[e],
              "selected": None if selected is None else e in selected}
@@ -218,17 +238,58 @@ def _policy_payload(
     }
     if policy_id is not None:
         payload["policy_id"] = policy_id
+        payload.update(_terms_payload(model, read))
     if file_name is not None:
         payload["file_name"] = file_name
     return payload
 
 
-def _store_uploaded_policy(model: PolicyModel) -> str:
+def _terms_payload(model: PolicyModel, read: dict[str, Any]) -> dict[str, Any]:
+    """Условия загруженного полиса для экрана подтверждения: что прочитали из PDF и что указал клиент."""
+    from_doc_risks = model.selected_events is not None and not is_user_source(model.selected_events_source)
+    from_doc_deductibles = [d for d in model.deductibles if not is_user_source(d.source)]
+    sum_cite = read.get("sum_cite") if read.get("sum_from_doc") and model.sum_insured_rub else None
+    first = model.deductibles[0] if model.deductibles else None
+    return {
+        # Хоть что-то подтверждено цитатой из полиса: экран просит проверить, а не заполнять с нуля.
+        "terms_found": bool(from_doc_risks or from_doc_deductibles or sum_cite),
+        "terms_confirmed": bool(read.get("confirmed")),
+        "terms_notes": list(read.get("notes") or []),
+        "terms_prefill": {
+            "events": [e.value for e in model.selected_events or []],
+            "sum": model.sum_insured_rub,
+            "deductible_mode": "some" if first else ("unknown" if model.payout_blocked else "none"),
+            "deductible": None if first is None else {
+                "kind": first.kind,
+                "unit": "rub" if first.amount_rub is not None else "percent",
+                "size": first.amount_rub if first.amount_rub is not None else first.percent_of_sum,
+            },
+        },
+        # Цитаты показываем только для найденного в документе; указанное клиентом подписано отдельно.
+        "terms_cites": {
+            "risks": presentation.source_citation(model.selected_events_source, "selected_events")
+            if from_doc_risks else None,
+            "sum": presentation.citation({**sum_cite, "doc_role": "policy", "kind": "sum_insured"}) if sum_cite else None,
+            "deductible": presentation.source_citation(from_doc_deductibles[0].source, "deductible")
+            if from_doc_deductibles else None,
+        },
+    }
+
+
+def _store_uploaded_policy(
+    model: PolicyModel,
+    meta: dict[str, str] | None = None,
+    read: dict[str, Any] | None = None,
+) -> str:
     policy_id = uuid.uuid4().hex
     with _UPLOADED_LOCK:
         _UPLOADED_POLICIES[policy_id] = model
+        _UPLOADED_META[policy_id] = dict(meta or {})
+        _UPLOADED_READ[policy_id] = dict(read or {})
         while len(_UPLOADED_POLICIES) > MAX_UPLOADED_POLICIES:
-            _UPLOADED_POLICIES.popitem(last=False)
+            old_id, _ = _UPLOADED_POLICIES.popitem(last=False)
+            _UPLOADED_META.pop(old_id, None)
+            _UPLOADED_READ.pop(old_id, None)
     return policy_id
 
 
@@ -236,6 +297,38 @@ def _store_uploaded_policy(model: PolicyModel) -> str:
 def policy() -> dict[str, Any]:
     model, meta = load_example()
     return _policy_payload(model, meta)
+
+
+@app.post("/policy/{policy_id}/terms")
+def set_policy_terms(policy_id: str, body: UserTermsIn) -> dict[str, Any]:
+    """Клиент указывает, какие риски куплены, сумму и франшизу загруженного полиса.
+
+    Условия и исключения остаются из документа, а параметры полиса берутся из ответа клиента
+    и на экране подписаны «Ваши данные». Нейросеть здесь не вызывается, лимит не тратится.
+    """
+    with _UPLOADED_LOCK:
+        model = _UPLOADED_POLICIES.get(policy_id)
+        meta = dict(_UPLOADED_META.get(policy_id) or {})
+        read = dict(_UPLOADED_READ.get(policy_id) or {})
+    if model is None:
+        raise HTTPException(status_code=404, detail="Загруженный полис не найден. Загрузите PDF ещё раз.")
+    try:
+        updated = apply_user_terms(model, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Не удалось применить условия полиса: {exc}") from exc
+    # Сумму, найденную в полисе, считаем найденной, пока клиент её не изменил.
+    read["sum_from_doc"] = bool(read.get("sum_from_doc")) and body.sum_insured_rub == model.sum_insured_rub
+    read["confirmed"] = True
+    with _UPLOADED_LOCK:
+        if policy_id not in _UPLOADED_POLICIES:  # пока считали, полис вытеснили новые загрузки
+            raise HTTPException(status_code=404, detail="Загруженный полис не найден. Загрузите PDF ещё раз.")
+        _UPLOADED_POLICIES[policy_id] = updated
+        _UPLOADED_READ[policy_id] = read
+    meta.setdefault("policy_file", "")
+    payload = _policy_payload(updated, meta, policy_id=policy_id, file_name=meta["policy_file"] or None, read=read)
+    payload["status"] = "ok"
+    payload["notice"] = UPLOAD_NOTICE_WITH_TERMS
+    return payload
 
 
 class ScenarioIn(BaseModel):
@@ -364,6 +457,19 @@ def _analyze_pdf_bytes(data: bytes, file_name: str, request: Request) -> dict[st
             detail="Не удалось прочитать документ: сервис GigaChat сейчас недоступен.",
         )
 
+    # Риски, сумма и франшиза: отдельный вызов, каждая находка проверена по тексту (policy_terms_reader.py).
+    # Если не получилось, это не ошибка: экран попросит клиента указать условия сам.
+    read: dict[str, Any] = {}
+    if read_policy_terms is not None:
+        try:
+            read = read_policy_terms(doc) or {}
+        except Exception as exc:
+            log.warning("read_policy_terms не сработал для %s: %s", safe_name, exc)
+    if read.get("error"):
+        log.warning("Условия полиса не прочитаны для %s: %s", safe_name, str(read["error"])[:200])
+    if read.get("terms"):
+        doc["policy_terms"] = read["terms"]
+
     try:
         assembled = assemble([doc], insurer="Загруженный документ", synthetic=False)
     except Exception as exc:
@@ -374,15 +480,21 @@ def _analyze_pdf_bytes(data: bytes, file_name: str, request: Request) -> dict[st
         ) from exc
 
     model = assembled["policy"]
-    policy_id = _store_uploaded_policy(model)
     meta = {
         "policy_file": safe_name,
         "rules_title": "Загруженный документ",
         "rules_edition": "",
     }
-    payload = _policy_payload(model, meta, policy_id=policy_id, file_name=safe_name)
+    read_info = {
+        "sum_cite": read.get("sum_cite"),
+        "sum_from_doc": bool(read.get("sum_cite")) and model.sum_insured_rub is not None,
+        "notes": list(read.get("notes") or []),
+        "confirmed": False,
+    }
+    policy_id = _store_uploaded_policy(model, meta, read_info)
+    payload = _policy_payload(model, meta, policy_id=policy_id, file_name=safe_name, read=read_info)
     payload["status"] = "ok"
-    payload["notice"] = UPLOAD_NOTICE
+    payload["notice"] = UPLOAD_NOTICE_FOUND if model.selected_events is not None else UPLOAD_NOTICE
     payload["unresolved_count"] = len(assembled.get("unresolved") or [])
     payload["errors_count"] = len(errors)
     return payload

@@ -81,6 +81,12 @@
   .stack>*+*{margin-top:18px}
   .note{background:var(--blue-bg);color:var(--blue);border-radius:12px;padding:12px 16px}
   .error{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px 16px;margin-top:14px}
+  .terms-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:10px 0}
+  .check{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  .check input{width:20px;height:20px;margin:0;accent-color:var(--green)}
+  .check:has(input:checked){border-color:var(--green);background:var(--green-soft)}
+  .plain-input{font:inherit;font-size:18px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;min-width:0}
+  .plain-input[type=text]{width:12em;max-width:100%}
   .garage-hero{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.15fr);gap:clamp(20px,4vw,54px);align-items:center;margin:clamp(8px,3vw,40px) auto}
   .garage-copy{padding:clamp(19px,3vw,40px);box-shadow:0 16px 52px #1433250a}
   .garage-copy h1{font-size:clamp(31px,4vw,59px);letter-spacing:-.065em;line-height:1.03;max-width:12ch}
@@ -142,7 +148,7 @@
 "use strict";
 const app = document.getElementById("app");
 const state = {policy: null, tab: "whatif", event: "road_accident", facts: {}, loss: null,
-               answer: null, showMore: false, showAssumed: false, ask: false};
+               answer: null, showMore: false, showAssumed: false, ask: false, terms: null};
 
 /* Все тексты из документов вставляются только как текст, не как HTML. */
 function el(tag, attrs, ...children){
@@ -706,6 +712,9 @@ async function send(file, kind){
     const result = await api("/analyze", {method: "POST", body: form});
     if (result.status === "ok" && result.events){
       state.policy = result;
+      state.terms = termsFromPolicy(result);
+      /* Риски, сумму и франшизу читаем из полиса сами; клиент проверяет найденное и дополняет не найденное. */
+      if (result.policy_id){ termsScreen(); return; }
       const first = state.policy.events.find(e => e.selected !== false);
       Object.assign(state, {tab: "plain", event: first?.code || "road_accident", facts: {}, loss: null, answer: null, ask: false});
       resultScreen();
@@ -727,6 +736,123 @@ function notReadyScreen(fileName){
     el("div", {class: "row"},
       button("Открыть учебный пример", openExample, "primary"),
       button("Загрузить другой полис", () => uploadScreen("policy")))));
+}
+
+/* ---------- условия полиса, которые указывает клиент ---------- */
+/* Начальные значения формы: то, что прочитали из полиса (или пусто, если не нашли). */
+function termsFromPolicy(policy){
+  const found = policy.terms_prefill || {};
+  const ded = found.deductible;
+  return {events: [...(found.events || [])],
+          sum: found.sum ? Number(found.sum).toLocaleString("ru-RU") : "",
+          deductible: found.deductible_mode || "unknown",
+          size: ded ? String(ded.size).replace(".", ",") : "", unit: ded ? ded.unit : "rub",
+          kind: ded ? ded.kind : "unconditional"};
+}
+
+function parseNumber(text){
+  const clean = String(text).replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+  if (!clean) return null;
+  const value = Number(clean);
+  return Number.isFinite(value) ? value : NaN;
+}
+
+function termsProblem(t){
+  if (!t.events.length) return "Отметьте хотя бы один риск, который есть в вашем полисе.";
+  const sum = parseNumber(t.sum);
+  if (Number.isNaN(sum) || (sum !== null && sum <= 0)) return "Страховая сумма: введите число больше нуля или оставьте поле пустым.";
+  if (t.deductible === "some"){
+    const size = parseNumber(t.size);
+    if (size === null || Number.isNaN(size) || size <= 0) return "Франшиза: введите размер числом больше нуля.";
+    if (t.unit === "percent" && size > 100) return "Франшиза в процентах не может быть больше 100.";
+    if (t.unit === "percent" && sum === null) return "Франшизу в процентах считают от страховой суммы: укажите и сумму.";
+  }
+  return null;
+}
+
+function termsRequest(t){
+  const body = {selected_events: t.events, sum_insured_rub: parseNumber(t.sum)};
+  if (t.deductible === "none") body.no_deductible = true;
+  if (t.deductible === "some"){
+    const size = parseNumber(t.size);
+    body.deductible = {kind: t.kind, ...(t.unit === "percent" ? {percent_of_sum: size} : {amount_rub: size})};
+  }
+  return body;
+}
+
+let termsBusy = false;
+async function applyTerms(){
+  if (termsBusy) return;
+  const problem = termsProblem(state.terms);
+  if (problem){ termsScreen(problem); return; }
+  termsBusy = true;
+  try{
+    state.policy = await postJson(`/policy/${state.policy.policy_id}/terms`, termsRequest(state.terms));
+    const first = state.policy.events.find(e => e.selected);
+    Object.assign(state, {tab: "whatif", event: first?.code || "road_accident", facts: {}, loss: null,
+                          answer: null, ask: false, showMore: false, showAssumed: false});
+    resultScreen();
+  }catch(error){
+    termsScreen(error.message);
+  }finally{
+    termsBusy = false;
+  }
+}
+
+function termsScreen(error){
+  setDemo(false);
+  const t = state.terms || (state.terms = defaultTerms());
+  const risk = e => el("label", {class: "check"},
+    el("input", {type: "checkbox", checked: t.events.includes(e.code),
+                 onchange: ev => { t.events = ev.target.checked ? [...t.events, e.code] : t.events.filter(c => c !== e.code); }}),
+    e.title);
+  const radio = (value, text) => el("label", {class: "check"},
+    el("input", {type: "radio", name: "deductible", checked: t.deductible === value,
+                 onchange: () => { t.deductible = value; termsScreen(); }}),
+    text);
+  const select = (key, options) => el("select", {class: "plain-input", "aria-label": key, onchange: ev => { t[key] = ev.target.value; }},
+    options.map(([value, text]) => el("option", {value, selected: t[key] === value}, text)));
+  const deductibleFields = t.deductible === "some" && el("div", {class: "stack"},
+    el("div", {class: "row"},
+      el("input", {type: "text", inputmode: "decimal", class: "plain-input", placeholder: "Размер", "aria-label": "Размер франшизы",
+                   value: t.size, oninput: ev => { t.size = ev.target.value; }}),
+      select("unit", [["rub", "₽"], ["percent", "% от суммы"]]),
+      select("kind", [["unconditional", "безусловная"], ["conditional", "условная"]])),
+    el("p", {class: "muted"}, "Безусловная вычитается из каждой выплаты. Условная: если ущерб меньше франшизы, выплаты нет, а если больше, платят полностью."));
+  const p = state.policy;
+  const cites = p.terms_cites || {};
+  const fileName = p.files?.policy_file || p.file_name || "документ";
+  screen(el("section", {class: "card narrow stack"},
+    el("div", {},
+      el("span", {class: "badge info"}, "Шаг 2 из 2"),
+      p.terms_found
+        ? [el("h1", {}, "Проверьте, что мы прочитали из полиса"),
+           el("p", {class: "muted"}, `В PDF «${fileName}» мы нашли условия и исключения, а также часть параметров полиса: они ниже, с цитатами. ` +
+             "Если что-то неверно, поправьте. Если риск в полисе есть, а мы его не нашли, отметьте его: иначе «А если» ответит, что риск не застрахован.")]
+        : [el("h1", {}, "Что указано в вашем полисе"),
+           el("p", {class: "muted"}, `PDF «${fileName}» прочитан: условия и исключения мы нашли. ` +
+             "Риски, сумму и франшизу в нём найти не удалось. Откройте свой полис и отметьте то же самое: " +
+             "по этим данным мы ответим на «А если». На экране они будут подписаны «Ваши данные».")]),
+    ...(p.terms_notes || []).map(text => el("div", {class: "note", role: "status"}, text)),
+    el("div", {}, el("h3", {}, "Какие риски куплены"),
+      el("div", {class: "terms-grid"}, p.events.map(risk)),
+      cites.risks && cite(cites.risks)),
+    el("div", {}, el("h3", {}, "Страховая сумма"),
+      el("div", {class: "sum-field"},
+        el("input", {inputmode: "numeric", placeholder: "Например, 2 500 000", "aria-label": "Страховая сумма", value: t.sum,
+                     oninput: ev => { t.sum = ev.target.value; }}),
+        el("span", {}, "₽")),
+      cites.sum && cite(cites.sum),
+      el("p", {class: "muted"}, "Можно не указывать, тогда сумму выплаты считать не будем.")),
+    el("div", {}, el("h3", {}, "Франшиза"),
+      el("div", {class: "terms-grid"}, radio("unknown", "Не знаю"), radio("none", "Нет франшизы"), radio("some", "Есть франшиза")),
+      deductibleFields,
+      cites.deductible && cite(cites.deductible)),
+    error && el("div", {class: "error", role: "alert"}, error),
+    el("div", {class: "row"},
+      button(p.terms_found ? "Всё верно, показать разбор" : "Показать разбор", applyTerms, "primary"),
+      button("Пропустить", () => { Object.assign(state, {tab: "plain", facts: {}, loss: null, answer: null, ask: false}); resultScreen(); }),
+      button("Загрузить другой PDF", () => uploadScreen("policy")))));
 }
 
 /* ---------- учебный пример ---------- */
@@ -764,10 +890,12 @@ function documentsScreen(){
 const eventTitle = code => state.policy.events.find(e => e.code === code).title;
 
 function cite(item, cls){
+  /* Данные, которые клиент указал сам, это не цитата из документа: без пункта, страницы и кавычек. */
+  const where = item.by_user ? item.doc
+    : `${item.doc} · п. ${item.clause_id}` + (item.page ? `, стр. ${item.page}` : "");
   return el("div", {class: "cite " + (cls || "")},
-    el("small", {}, `${item.doc} · п. ${item.clause_id}` + (item.page ? `, стр. ${item.page}` : "") +
-                    (item.kind ? ` · ${item.kind}` : "")),
-    `«${item.quote}»`);
+    el("small", {}, where + (item.kind ? ` · ${item.kind}` : "")),
+    item.by_user ? item.quote : `«${item.quote}»`);
 }
 
 function resultScreen(){
@@ -775,12 +903,16 @@ function resultScreen(){
   const tabs = [["plain", "Простыми словами"], ["whatif", "А если…"], ["gaps", "Пробелы в покрытии"]];
   const body = state.tab === "plain" ? plainTab() : state.tab === "gaps" ? gapsTab() : whatIfTab();
   const notice = state.policy.notice
-    ? [el("div", {class: "note", role: "status"}, state.policy.notice)]
+    ? [el("div", {class: "note", role: "status"}, state.policy.notice,
+          !state.policy.terms_confirmed && state.policy.policy_id &&
+            [" ", button(state.policy.terms_found ? "Проверить условия полиса" : "Указать условия полиса", () => termsScreen(), "link")])]
     : [];
   app.replaceChildren(
     el("div", {class: "title-row"},
       el("div", {}, el("h1", {}, "Разбор полиса КАСКО"), el("div", {class: "muted"}, state.policy.files.policy_file)),
-      button("Загрузить другой полис", () => uploadScreen("policy"))),
+      el("div", {class: "row"},
+        state.policy.policy_id && button("Условия полиса", () => termsScreen(), "blue"),
+        button("Загрузить другой полис", () => uploadScreen("policy")))),
     ...notice,
     el("nav", {class: "tabs"}, tabs.map(([id, text]) =>
       button(text, () => { state.tab = id; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
@@ -874,6 +1006,7 @@ function answerCard(){
   card.append(...[
     el("span", {class: "badge " + a.tone}, a.badge),
     el("p", {class: "headline"}, a.headline),
+    a.needs_terms && el("div", {class: "row"}, button("Указать условия полиса", () => termsScreen(), "blue")),
     a.condition && el("p", {class: "condition"}, a.condition),
     a.assumed_questions.length > 0 && button(state.showAssumed ? "Скрыть" : "Это не так? Уточнить",
         () => { state.showAssumed = !state.showAssumed; updateAnswer(); }, "link"),
@@ -929,7 +1062,9 @@ function plainTab(){
   const summary = el("section", {class: "card"},
     el("h2", {}, "Что в полисе"),
     el("p", {}, el("strong", {}, "Страховщик: "), p.insurer, p.synthetic ? " (вымышленный)" : ""),
-    el("p", {}, el("strong", {}, "Страховая сумма: "), p.sum_insured || "в полисе не нашли"),
+    el("p", {}, el("strong", {}, "Страховая сумма: "),
+      p.sum_insured ? p.sum_insured + (p.terms_by_user ? " (указали вы)" : "")
+                    : (p.terms_by_user ? "вы не указали" : "в полисе не нашли")),
     el("div", {class: "row"}, p.events.map(e => el("span", {class: "badge " + (e.selected ? "ok" : "unknown")},
       e.title + (e.selected ? "" : e.selected === false ? ": не выбран" : ": неизвестно")))),
     p.risks_source && cite(p.risks_source),
@@ -937,7 +1072,8 @@ function plainTab(){
     p.deductibles.length ? p.deductibles.map((d, i) => el("div", {},
         el("p", {}, p.explanation.deductible_texts[i] || `${d.size}, ${d.kind}: ${d.events.join(", ")}`),
         cite(d.citation)))
-      : el("p", {class: "muted"}, "В полисе не нашли."));
+      : el("p", {class: "muted"}, !p.terms_by_user ? "В полисе не нашли."
+          : p.payout_blocked ? "Вы не указали франшизу, поэтому сумму выплаты не считаем." : "Вы указали, что франшизы нет."));
 
   const ready = p.explanation.ready;
   const details = el("section", {class: "card"},

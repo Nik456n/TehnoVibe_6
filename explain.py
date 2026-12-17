@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from presentation import USER_CLAUSE_ID
 from schema import (
     ASSUMED_FACTS,
     ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT,
@@ -19,6 +20,12 @@ from schema import (
     Rule,
     Source,
 )
+
+
+def _where(source: Source) -> str:
+    """Где в документе: «п. 4.1». Для данных, которые клиент указал сам, пункта нет."""
+    return "по вашим данным" if source.clause_id == USER_CLAUSE_ID else f"п. {source.clause_id}"
+
 
 EVENT_LABELS: dict[Event, str] = {
     Event.ROAD_ACCIDENT: "ДТП",
@@ -130,7 +137,7 @@ def _explain_selected_events(model: PolicyModel) -> dict[str, Any]:
     return {
         "found": True,
         "events": [e.value for e in model.selected_events],
-        "text": f"Выбранные риски: {labels} (п. {src.clause_id}).",
+        "text": f"Выбранные риски: {labels} ({_where(src)}).",
         "citations": [_source_citation(src)],
     }
 
@@ -173,12 +180,12 @@ def _deductible_phrase(deductible: Deductible) -> dict[str, Any]:
     if deductible.kind == "unconditional":
         text = (
             f"Безусловная франшиза {val} по рискам ({events_str}): "
-            f"эту сумму вычитают из каждой выплаты (п. {src.clause_id})."
+            f"эту сумму вычитают из каждой выплаты ({_where(src)})."
         )
     else:
         text = (
             f"Условная франшиза {val} по рискам ({events_str}): "
-            f"убыток до {val} не возмещается, при большем убытке выплата полная (п. {src.clause_id})."
+            f"убыток до {val} не возмещается, при большем убытке выплата полная ({_where(src)})."
         )
     return {
         "found": True,
@@ -229,7 +236,7 @@ def _explain_event(model: PolicyModel, event: Event) -> dict[str, Any]:
     if selected is False and model.selected_events_source is not None:
         src = model.selected_events_source
         when_not_covered.append(_make_phrase(
-            f"Риск «{title}» не выбран в полисе (п. {src.clause_id}).",
+            f"Риск «{title}» не выбран в полисе ({_where(src)}).",
             found=True,
             source=src,
         ))
@@ -237,7 +244,7 @@ def _explain_event(model: PolicyModel, event: Event) -> dict[str, Any]:
             "event": event.value,
             "title": title,
             "selected": False,
-            "summary": f"Риск «{title}» не застрахован по полису (п. {src.clause_id}).",
+            "summary": f"Риск «{title}» не застрахован по полису ({_where(src)}).",
             "when_covered": [],
             "when_not_covered": when_not_covered,
             "carve_backs": [],
