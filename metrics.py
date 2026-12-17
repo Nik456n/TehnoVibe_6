@@ -19,6 +19,7 @@ import sys
 import unicodedata
 from typing import Any
 
+import assemble
 import engine
 import pipeline
 from schema import PolicyModel
@@ -455,14 +456,44 @@ def _load_roles(sources_path: pathlib.Path) -> dict[str, str]:
     return roles
 
 
+def apply_client_terms(model: PolicyModel, folder: str | pathlib.Path) -> PolicyModel | None:
+    """Добавляет к карточке из правил параметры учебного полиса клиента: риски, сумму, франшизы.
+
+    Карточка из `extract.py` собрана только из правил, в ней нет списка выбранных рисков, и движок
+    на любой сценарий отвечает «нет данных». Параметры берутся из `<folder>/policy_terms.json` вместе
+    с пунктами листа полиса `policy_clauses.json` (цитаты при сборке проверяются). Правила остаются
+    теми, что извлекла нейросеть. Нет папки или параметров: возвращает None.
+    """
+    try:
+        documents, terms = pipeline.load_folder(folder)
+    except FileNotFoundError:
+        return None
+    if not terms:
+        return None
+    holder = assemble.assemble([d for d in documents if d["doc_role"] == "policy"], policy_terms=terms)["policy"]
+    return model.model_copy(update={
+        "selected_events": holder.selected_events,
+        "selected_events_source": holder.selected_events_source,
+        "sum_insured_rub": holder.sum_insured_rub,
+        "sum_is_aggregate": holder.sum_is_aggregate,
+        "deductibles": holder.deductibles,
+        "payout_blocked": holder.payout_blocked,
+    })
+
+
 def evaluate_directory(
     policy_dir: str | pathlib.Path,
     *,
     gold_path: str | pathlib.Path = pathlib.Path("data") / "gold",
     scenarios_path: str | pathlib.Path = pathlib.Path("data") / "gold" / "scenarios.csv",
     sources_path: str | pathlib.Path = pathlib.Path("data") / "sources.csv",
+    terms_dir: str | pathlib.Path | None = None,
 ) -> dict[str, Any]:
-    """По каждому документу из разметки берёт карточку `<policy_dir>/<doc_id>.json` и считает метрики."""
+    """По каждому документу из разметки берёт карточку `<policy_dir>/<doc_id>.json` и считает метрики.
+
+    С `terms_dir` сценарии считаются на правилах из карточки плюс параметры учебного полиса из
+    `<terms_dir>/<doc_id>/` (см. `apply_client_terms`); исключения считаются по карточке как есть.
+    """
     policy_dir = pathlib.Path(policy_dir)
     gold_rows = _read_gold_rows(gold_path)
     doc_ids = sorted({(r.get("doc_id") or "").strip() for r in gold_rows} - {""})
@@ -478,7 +509,12 @@ def evaluate_directory(
         model = PolicyModel.model_validate_json(card.read_text(encoding="utf-8"))
         entry["exclusions"] = evaluate_exclusions(model, gold_path, doc_id=doc_id)
         entry["carve_backs"] = evaluate_carve_backs(model, gold_path, doc_id=doc_id)
-        entry["scenarios"] = evaluate_scenarios(model, scenarios_path, doc_id=doc_id)
+        scenario_model = model
+        if terms_dir is not None:
+            with_terms = apply_client_terms(model, pathlib.Path(terms_dir) / doc_id)
+            entry["terms_applied"] = with_terms is not None
+            scenario_model = with_terms if with_terms is not None else model
+        entry["scenarios"] = evaluate_scenarios(scenario_model, scenarios_path, doc_id=doc_id)
         docs.append(entry)
     return {"docs": docs}
 
@@ -537,6 +573,10 @@ def format_directory_report(result: dict[str, Any], *, details: bool = False) ->
             f"полнота {_pct(t['recall'])} ({t['tp_gold']}/{t['gold_count']}), "
             f"сценарии {t['scenarios_matched']}/{t['scenarios_total']} ({_pct(t['scenarios_accuracy'])})"
         )
+    no_terms = [d["doc_id"] for d in ready if d.get("terms_applied") is False]
+    if no_terms:
+        lines.append("Нет параметров учебного полиса (риски, сумма, франшиза), сценарии без них дают «нет данных»: "
+                     + ", ".join(no_terms))
     if details:
         for d in ready:
             lines.append("")
@@ -570,6 +610,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sources", type=pathlib.Path, default=pathlib.Path("data") / "sources.csv",
                         help="Путь к data/sources.csv (роли документов: dev/test) для режима --policy-dir")
     parser.add_argument("--doc-id", default=None, help="Необязательный фильтр doc_id для разметки и сценариев")
+    parser.add_argument("--terms-dir", type=pathlib.Path, default=None,
+                        help="Папка demo_data: в режиме --policy-dir сценарии считаются на правилах из карточки "
+                             "и параметрах учебного полиса из <папка>/<doc_id>/ (риски, сумма, франшиза)")
     parser.add_argument("--details", action="store_true", help="В режиме --policy-dir показать все расхождения")
     args = parser.parse_args(argv)
 
@@ -580,6 +623,7 @@ def main(argv: list[str] | None = None) -> int:
             gold_path=args.gold,
             scenarios_path=scenarios_path,
             sources_path=args.sources,
+            terms_dir=args.terms_dir,
         )
         print(format_directory_report(result, details=args.details))
         return 0
