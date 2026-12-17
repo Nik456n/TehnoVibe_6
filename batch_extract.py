@@ -23,7 +23,6 @@ from pydantic import BaseModel, ValidationError
 
 ROOT = Path(__file__).resolve().parent
 PROMPT_PATH = ROOT / "prompt.txt"
-REVIEW_PATH = ROOT / "review.csv"
 RESULTS_DIR = ROOT / "batch_results"
 
 def build_contract():
@@ -75,6 +74,16 @@ def build_contract():
         rules: list[ExtractedRule]
 
     return schema, Extraction
+
+
+def set_name(input_path: Path) -> str:
+    """clauses_test.txt -> test, clauses_check.txt -> check: у каждого набора свои файлы результатов."""
+    stem = input_path.stem
+    return stem[len("clauses_"):] if stem.startswith("clauses_") else stem
+
+
+def review_path_for(input_path: Path) -> Path:
+    return ROOT / f"review_{set_name(input_path)}.csv"
 
 
 def normalize(value: str) -> str:
@@ -156,20 +165,24 @@ def call_model(client: Any, model: str, system_prompt: str, point: dict[str, Any
     return result
 
 
-def read_existing_review() -> dict[tuple[str, str], dict[str, str]]:
-    if not REVIEW_PATH.exists():
+def read_existing_review(review_path: Path) -> dict[tuple[str, str], dict[str, str]]:
+    if not review_path.exists():
         return {}
-    with REVIEW_PATH.open(encoding="utf-8-sig", newline="") as f:
+    with review_path.open(encoding="utf-8-sig", newline="") as f:
         return {(r.get("model", ""), r.get("point_id", "")): r for r in csv.DictReader(f)}
 
 
-def write_review(model: str, points: list[dict[str, Any]], results: list[dict[str, Any]]) -> None:
-    old = read_existing_review()
+def write_review(review_path: Path, model: str, points: list[dict[str, Any]], results: list[dict[str, Any]]) -> None:
+    old = read_existing_review(review_path)
     by_id = {p["point_id"]: p for p in points}
     for result in results:
         point = by_id[result["point_id"]]
         key = (model, result["point_id"])
         previous = old.get(key, {})
+        new_rules_json = json.dumps(result["rules"], ensure_ascii=False)
+        # Ручные оценки переносим только если ответ модели не изменился: иначе они относятся к старому прогону.
+        if previous.get("rules_json") != new_rules_json:
+            previous = {}
         doc = point["document"]
         old[key] = {
             "model": model,
@@ -182,11 +195,11 @@ def write_review(model: str, points: list[dict[str, Any]], results: list[dict[st
             "manual_ok": previous.get("manual_ok", ""),
             "issue_type": previous.get("issue_type", ""),
             "review_note": previous.get("review_note", ""),
-            "rules_json": json.dumps(result["rules"], ensure_ascii=False),
+            "rules_json": new_rules_json,
             "error": result["error"],
         }
     fields = ["model", "point_id", "insurer", "clause_id", "pdf_pages", "schema_ok", "quote_found", "manual_ok", "issue_type", "review_note", "rules_json", "error"]
-    with REVIEW_PATH.open("w", encoding="utf-8-sig", newline="") as f:
+    with review_path.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         for key in sorted(old):
@@ -241,7 +254,8 @@ def main() -> int:
         return 2
 
     safe_model = re.sub(r"[^A-Za-z0-9._-]", "_", args.model)
-    result_path = RESULTS_DIR / f"{safe_model}.json"
+    review_path = review_path_for(input_path)
+    result_path = RESULTS_DIR / f"{safe_model}_{set_name(input_path)}.json"
     payload = {
         "model": args.model,
         "input": input_path.name,
@@ -249,7 +263,7 @@ def main() -> int:
         "results": results,
     }
     result_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    write_review(args.model, points, results)
+    write_review(review_path, args.model, points, results)
 
     schema_fail = sum(not r["schema_ok"] for r in results)
     quote_fail = sum(r["schema_ok"] and not r["quote_found"] for r in results)
@@ -263,8 +277,8 @@ def main() -> int:
     print(f"Секунд (сумма запросов): {total_seconds}")
     print(f"Токенов (сумма): {total_tokens}")
     print(f"Результаты: {result_path.relative_to(ROOT)}")
-    print(f"Таблица ручной проверки: {REVIEW_PATH.name}")
-    print("Заполните manual_ok значениями yes/no и при необходимости issue_type/review_note в review.csv.")
+    print(f"Таблица ручной проверки: {review_path.name}")
+    print(f"Заполните manual_ok значениями yes/no и при необходимости issue_type/review_note в {review_path.name}.")
     return 0
 
 
