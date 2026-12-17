@@ -109,7 +109,8 @@ def test_invalid_settings_are_rejected():
 @pytest.fixture
 def client(monkeypatch):
     for name in ("LIMIT_PER_IP_PER_DAY", "LIMIT_GLOBAL_PER_DAY", "LIMIT_ALLOW_IPS",
-                 "LIMIT_DISABLED", "USAGE_LIMIT_FILE", "TRUST_PROXY_HEADERS"):
+                 "LIMIT_DISABLED", "USAGE_LIMIT_FILE", "TRUST_PROXY_HEADERS",
+                 "CLIENT_IP_HEADER", "LIMIT_DEBUG"):
         monkeypatch.delenv(name, raising=False)
     usage_limit.reset_default_limiter()
     app = FastAPI()
@@ -169,3 +170,40 @@ def test_forwarded_header_used_behind_trusted_proxy(client, monkeypatch):
         assert client.post("/expensive", headers={"x-forwarded-for": "6.6.6.6, 7.7.7.7"}).status_code == 200
     assert client.post("/expensive", headers={"x-forwarded-for": "8.8.8.8, 7.7.7.7"}).status_code == 429
     assert client.post("/expensive", headers={"x-forwarded-for": "6.6.6.6, 7.7.7.8"}).status_code == 200
+
+
+def test_client_ip_header_overrides_forwarded_chain(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "1")
+    monkeypatch.setenv("CLIENT_IP_HEADER", "cf-connecting-ip")
+    usage_limit.reset_default_limiter()
+    # Последняя запись X-Forwarded-For меняется (адреса прокси), а настоящий адрес клиента один и тот же.
+    for proxy in ("10.0.0.1", "10.0.0.2"):
+        headers = {"x-forwarded-for": f"9.9.9.9, {proxy}", "cf-connecting-ip": "203.0.113.5"}
+        assert client.post("/expensive", headers=headers).status_code == 200
+    third = {"x-forwarded-for": "9.9.9.9, 10.0.0.3", "cf-connecting-ip": "203.0.113.5"}
+    assert client.post("/expensive", headers=third).status_code == 429
+    other = {"x-forwarded-for": "9.9.9.9, 10.0.0.3", "cf-connecting-ip": "203.0.113.6"}
+    assert client.post("/expensive", headers=other).status_code == 200
+
+
+def test_without_client_ip_header_in_request_falls_back_to_forwarded_chain(client, monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "1")
+    monkeypatch.setenv("CLIENT_IP_HEADER", "cf-connecting-ip")
+    usage_limit.reset_default_limiter()
+    for _ in range(2):
+        assert client.post("/expensive", headers={"x-forwarded-for": "6.6.6.6, 7.7.7.7"}).status_code == 200
+    assert client.post("/expensive", headers={"x-forwarded-for": "6.6.6.6, 7.7.7.7"}).status_code == 429
+
+
+def test_debug_log_only_when_enabled(client, monkeypatch, caplog):
+    headers = {"x-forwarded-for": "6.6.6.6, 7.7.7.7", "cf-connecting-ip": "203.0.113.5"}
+    with caplog.at_level("WARNING", logger="usage_limit"):
+        client.post("/expensive", headers=headers)
+    assert "usage_limit debug" not in caplog.text
+
+    monkeypatch.setenv("LIMIT_DEBUG", "1")
+    usage_limit.reset_default_limiter()
+    with caplog.at_level("WARNING", logger="usage_limit"):
+        client.post("/expensive", headers=headers)
+    assert "usage_limit debug" in caplog.text
+    assert "203.0.113.5" in caplog.text and "6.6.6.6, 7.7.7.7" in caplog.text
