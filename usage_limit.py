@@ -29,6 +29,13 @@
     TRUST_PROXY_HEADERS    1 — брать адрес клиента из X-Forwarded-For; включать, только
                            если перед приложением стоит ровно один свой прокси (nginx).
                            Иначе заголовок подделывается, и лимит обходится.
+    CLIENT_IP_HEADER       имя заголовка, в котором прокси передаёт настоящий адрес клиента
+                           (например, cf-connecting-ip за Cloudflare). Если задан и в запросе есть,
+                           берём адрес из него, иначе работаем как раньше. Включать, только если
+                           прокси сам перезаписывает этот заголовок, а клиент подделать его не может.
+    LIMIT_DEBUG            1 — писать в журнал (уровень WARNING) адрес соединения и все заголовки с
+                           адресом клиента при каждом дорогом запросе. Для разовой проверки, чего
+                           сервер видит за прокси; после проверки выключить: это настоящие адреса.
 
 Ограничения. Адрес — не человек: за одним адресом может сидеть много людей, а один человек
 может сменить адрес. Для защиты квоты этого достаточно, для учёта пользователей — нет.
@@ -160,8 +167,16 @@ def _env_int(name: str, default: int) -> int:
     return int(raw) if raw else default
 
 
-def client_ip(request: Request, trust_proxy: bool = False) -> str:
-    """Адрес клиента. За доверенным прокси берём последнюю запись X-Forwarded-For: её дописал наш прокси."""
+def client_ip(request: Request, trust_proxy: bool = False, header: str | None = None) -> str:
+    """Адрес клиента.
+
+    Если задан `header` (его выставляет и перезаписывает наш прокси) и он есть в запросе, берём адрес из него.
+    Иначе за доверенным прокси берём последнюю запись X-Forwarded-For: её дописал наш прокси.
+    """
+    if header:
+        value = request.headers.get(header, "").split(",")[0].strip()
+        if value:
+            return value
     if trust_proxy:
         forwarded = request.headers.get("x-forwarded-for", "")
         parts = [p.strip() for p in forwarded.split(",") if p.strip()]
@@ -199,7 +214,19 @@ def reset_default_limiter() -> None:
 def guard(request: Request) -> None:
     """Вызывать прямо перед тратой токенов. При превышении лимита отвечает 429 и заголовком Retry-After."""
     limiter = get_limiter()
-    ip = client_ip(request, trust_proxy=_env_flag("TRUST_PROXY_HEADERS"))
+    header = os.environ.get("CLIENT_IP_HEADER", "").strip() or None
+    ip = client_ip(request, trust_proxy=_env_flag("TRUST_PROXY_HEADERS"), header=header)
+    if _env_flag("LIMIT_DEBUG"):
+        log.warning(
+            "usage_limit debug: peer=%s x-forwarded-for=%r cf-connecting-ip=%r true-client-ip=%r "
+            "x-real-ip=%r выбран_адрес=%s",
+            request.client.host if request.client else None,
+            request.headers.get("x-forwarded-for"),
+            request.headers.get("cf-connecting-ip"),
+            request.headers.get("true-client-ip"),
+            request.headers.get("x-real-ip"),
+            ip,
+        )
     try:
         limiter.consume(ip)
     except LimitExceeded as exc:
