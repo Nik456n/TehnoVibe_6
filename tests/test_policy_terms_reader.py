@@ -294,3 +294,62 @@ def test_compare_with_gold_separates_wrong_from_missing():
     none_gold = {"events": ALL, "sum_insured_rub": None, "deductible": "none"}
     assert reader.compare_with_gold({"deductibles": []}, none_gold)["франшиза"] == "верно"
     assert reader.compare_with_gold({"deductibles": good["deductibles"]}, none_gold)["франшиза"].startswith("ОШИБКА")
+
+
+# ---------- риски названы в разных пунктах ----------
+
+QUOTE_DTP = "Страховым риском является «Ущерб» — повреждение или гибель застрахованного транспортного средства в результате ДТП."
+QUOTE_FIRE = "Страховым риском является «Пожар» — повреждение или гибель транспортного средства в результате пожара."
+
+
+def _two_risk_clauses_doc():
+    return {"clauses": [
+        {"clause_id": "1.1", "title": "Страховые риски", "text": QUOTE_DTP, "page": 1},
+        {"clause_id": "1.2", "title": "Страховые риски", "text": QUOTE_FIRE, "page": 2},
+    ]}
+
+
+def _risk_draft(*risks):
+    return reader.TermsDraft.model_validate(
+        {"risks": list(risks), "sum_insured": [], "deductibles": [], "deductible_absent": []})
+
+
+def test_risks_named_in_two_clauses_are_both_kept_with_their_own_quotes():
+    draft = _risk_draft(_risk("road_accident", QUOTE_DTP, "1.1"), _risk("fire", QUOTE_FIRE, "1.2"))
+    result = reader.build_terms(draft, _two_risk_clauses_doc())
+    # в разбор уходит один пункт: цитата набора рисков должна подтверждать все его события
+    assert result["terms"]["selected_events"] == ["road_accident"]
+    assert result["terms"]["selected_events_clause_id"] == "1.1"
+    # а проверенное по тексту из другого пункта не выбрасывается, а отдаётся экрану подтверждения
+    assert result["risks_extra"] == [{"clause_id": "1.2", "page": 2, "quote": QUOTE_FIRE, "events": ["fire"]}]
+    assert result["notes"] == ["Риски названы ещё и в пункте 1.2: мы отметили их тоже, проверьте список."]
+    assert result["dropped"] == []
+    # для сверки с эталоном клиент видит риски из всех пунктов вместе
+    assert reader.with_extra_risks(result)["selected_events"] == ["road_accident", "fire"]
+    gold = {"events": ["road_accident", "fire"]}
+    assert reader.compare_with_gold(reader.with_extra_risks(result), gold)["риски"] == "верно"
+    assert reader.compare_with_gold(result["terms"], gold)["риски"].startswith("ОШИБКА")
+
+
+def test_made_up_risk_in_another_clause_is_still_dropped():
+    draft = _risk_draft(_risk("road_accident", QUOTE_DTP, "1.1"),
+                        _risk("fire", "Пожар входит в страховое покрытие полностью", "1.2"))
+    result = reader.build_terms(draft, _two_risk_clauses_doc())
+    assert result["risks_extra"] == [] and result["notes"] == []
+    assert {"what": "risk", "reason": "quote_not_found", "quote": "Пожар входит в страховое покрытие полностью"} in result["dropped"]
+
+
+def test_same_risks_repeated_in_another_clause_are_not_shown_twice():
+    doc = _two_risk_clauses_doc()
+    doc["clauses"][1]["text"] = QUOTE_DTP + " Повторяем: это ДТП."
+    draft = _risk_draft(_risk("road_accident", QUOTE_DTP, "1.1"), _risk("road_accident", QUOTE_DTP, "1.2"))
+    result = reader.build_terms(draft, doc)
+    assert result["risks_extra"] == [] and result["notes"] == []
+    assert result["terms"]["selected_events"] == ["road_accident"]
+
+
+def test_no_extra_risks_without_a_second_clause():
+    result = _build()
+    assert result["risks_extra"] == []
+    assert reader.with_extra_risks(result) == result["terms"]
+

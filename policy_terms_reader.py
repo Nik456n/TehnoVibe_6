@@ -180,7 +180,8 @@ def _order(events: set[Event]) -> list[str]:
 def build_terms(draft: TermsDraft, doc: dict[str, Any]) -> dict[str, Any]:
     """Оставляет в ответе модели только то, что подтверждается текстом полиса.
 
-    Возвращает `terms` (формат `policy_terms` для assemble), `sum_cite`, `notes` для экрана
+    Возвращает `terms` (формат `policy_terms` для assemble), `sum_cite`, `risks_extra` (риски из других
+    пунктов с цитатами), `notes` для экрана
     и `dropped` с причинами отказа (для отладки и тестов).
     """
     clauses = list(doc.get("clauses") or [])
@@ -200,25 +201,47 @@ def build_terms(draft: TermsDraft, doc: dict[str, Any]) -> dict[str, Any]:
             drop("risk", "quote_not_found" if clause is None else "no_events", risk.quote)
             continue
         by_clause.setdefault(str(clause["clause_id"]), []).append((risk, clause))
+    risks_extra: list[dict[str, Any]] = []
+
+    def risk_group(entries: list[tuple[RiskDraft, dict[str, Any]]]) -> tuple[dict[str, Any], set[Event], str, bool]:
+        """События пункта и один непрерывный отрезок текста, который их подтверждает (+ признак «прочитали часть»)."""
+        group_clause = entries[0][1]
+        group_events = {e for r, _ in entries for e in r.events}
+        group_span = _span(group_clause, [r.quote for r, _ in entries])
+        if group_span is not None:
+            return group_clause, group_events, group_span, False
+        # риски разбросаны по пункту: берём самую длинную цитату и её события
+        longest = max(entries, key=lambda item: len(item[0].quote))[0]
+        return group_clause, set(longest.events), longest.quote, True
+
     if by_clause:
         best_id = max(by_clause, key=lambda cid: len({e for r, _ in by_clause[cid] for e in r.events}))
-        entries = by_clause[best_id]
-        clause = entries[0][1]
-        quotes = [r.quote for r, _ in entries]
-        events = {e for r, _ in entries for e in r.events}
-        span = _span(clause, quotes)
-        if span is None:  # риски разбросаны по пункту: берём самую длинную цитату и её события
-            longest = max(entries, key=lambda item: len(item[0].quote))[0]
-            span, events = longest.quote, set(longest.events)
+        clause, events, span, partial = risk_group(by_clause[best_id])
+        if partial:
             notes.append("Риски в полисе перечислены в разных местах пункта: мы прочитали только часть, проверьте список.")
+        # В разбор уходит один пункт: цитата у набора рисков одна, и она должна подтверждать все его события.
         terms["selected_events"] = _order(events)
         terms["selected_events_clause_id"] = best_id
         terms["selected_events_quote"] = span
+        # Риски из других пунктов тоже проверены по тексту: не выбрасываем, а отдаём экрану подтверждения,
+        # чтобы клиент увидел их с цитатой и отметил одним кликом.
         for cid, others in by_clause.items():
-            if cid != best_id:
+            if cid == best_id:
+                continue
+            other_clause, other_events, other_span, other_partial = risk_group(others)
+            if other_events <= events:
                 for r, _ in others:
-                    drop("risk", "other_clause", r.quote)
-                notes.append(f"Риски названы ещё и в пункте {cid}: проверьте список рисков.")
+                    drop("risk", "same_risks_elsewhere", r.quote)
+                continue
+            risks_extra.append({
+                "clause_id": cid,
+                "page": other_clause.get("page"),
+                "quote": other_span.strip(),
+                "events": _order(other_events),
+            })
+            notes.append(f"Риски названы ещё и в пункте {cid}: мы отметили их тоже, проверьте список.")
+            if other_partial:
+                notes.append(f"В пункте {cid} риски перечислены в разных местах: мы прочитали только часть, проверьте список.")
 
     # --- страховая сумма ---
     for item in draft.sum_insured:
@@ -284,13 +307,13 @@ def build_terms(draft: TermsDraft, doc: dict[str, Any]) -> dict[str, Any]:
     elif unsure:
         notes.append("Не все данные о франшизе удалось подтвердить по тексту: укажите франшизу сами.")
 
-    return {"terms": terms, "sum_cite": sum_cite, "notes": notes, "dropped": dropped}
+    return {"terms": terms, "sum_cite": sum_cite, "risks_extra": risks_extra, "notes": notes, "dropped": dropped}
 
 
 # ---------- вызов модели ----------
 
 def _empty(error: str | None = None, note: str | None = None) -> dict[str, Any]:
-    return {"terms": {}, "sum_cite": None, "notes": [note] if note else [], "dropped": [],
+    return {"terms": {}, "sum_cite": None, "risks_extra": [], "notes": [note] if note else [], "dropped": [],
             "tokens": 0, "error": error, "clauses_sent": []}
 
 
@@ -354,6 +377,16 @@ def read_policy_terms(
     result = build_terms(draft, doc)
     result.update(tokens=tokens, error=None, clauses_sent=[str(c.get("clause_id")) for c in clauses])
     return result
+
+
+def with_extra_risks(result: dict[str, Any]) -> dict[str, Any]:
+    """Условия так, как их увидит клиент на экране подтверждения: риски из всех пунктов вместе."""
+    terms = dict(result["terms"])
+    extra = {e for item in result.get("risks_extra") or [] for e in item["events"]}
+    if extra and "selected_events" in terms:
+        found = set(terms["selected_events"]) | extra
+        terms["selected_events"] = [e.value for e in Event if e.value in found]
+    return terms
 
 
 def compare_with_gold(terms: dict[str, Any], gold: dict[str, Any]) -> dict[str, str]:
@@ -421,6 +454,10 @@ def main(argv: list[str]) -> int:
     print("\nПринято (это уйдёт в разбор):")
     print(json.dumps(result["terms"], ensure_ascii=False, indent=2))
     print("\nСтраховая сумма, где нашли:", json.dumps(result["sum_cite"], ensure_ascii=False))
+    if result.get("risks_extra"):
+        print("\nРиски из других пунктов (на экране будут отмечены тоже, с цитатой):")
+        for item in result["risks_extra"]:
+            print(f"  п. {item['clause_id']}: {', '.join(item['events'])}: {item['quote'][:120]}")
     print("\nОтброшено кодом (нет цитаты в тексте или число не из цитаты):")
     for item in result["dropped"]:
         print(f"  {item['what']}: {item['reason']}: {item['quote'][:120]}")
@@ -433,7 +470,7 @@ def main(argv: list[str]) -> int:
             print(f"\nВ {args.gold} нет эталона для «{path.stem}».")
         else:
             print("\nСверка с эталоном (ОШИБКА хуже, чем «не найдено»: принятое неверное попадёт клиенту):")
-            for field, verdict in compare_with_gold(result["terms"], gold).items():
+            for field, verdict in compare_with_gold(with_extra_risks(result), gold).items():
                 print(f"  {field}: {verdict}")
     return 0
 

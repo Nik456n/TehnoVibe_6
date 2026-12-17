@@ -250,13 +250,17 @@ def _terms_payload(model: PolicyModel, read: dict[str, Any]) -> dict[str, Any]:
     from_doc_deductibles = [d for d in model.deductibles if not is_user_source(d.source)]
     sum_cite = read.get("sum_cite") if read.get("sum_from_doc") and model.sum_insured_rub else None
     first = model.deductibles[0] if model.deductibles else None
+    # Риски из других пунктов полиса проверены по тексту, но в разбор идёт один пункт: пока клиент не подтвердил,
+    # показываем их отдельной цитатой и отмечаем сразу. После подтверждения остаётся то, что выбрал клиент.
+    extras = [] if read.get("confirmed") or not from_doc_risks else list(read.get("risks_extra") or [])
+    prefill_events = {e.value for e in model.selected_events or []} | {e for item in extras for e in item["events"]}
     return {
         # Хоть что-то подтверждено цитатой из полиса: экран просит проверить, а не заполнять с нуля.
         "terms_found": bool(from_doc_risks or from_doc_deductibles or sum_cite),
         "terms_confirmed": bool(read.get("confirmed")),
         "terms_notes": list(read.get("notes") or []),
         "terms_prefill": {
-            "events": [e.value for e in model.selected_events or []],
+            "events": [e.value for e in Event if e.value in prefill_events],
             "sum": model.sum_insured_rub,
             "deductible_mode": "some" if first else ("unknown" if model.payout_blocked else "none"),
             "deductible": None if first is None else {
@@ -269,6 +273,13 @@ def _terms_payload(model: PolicyModel, read: dict[str, Any]) -> dict[str, Any]:
         "terms_cites": {
             "risks": presentation.source_citation(model.selected_events_source, "selected_events")
             if from_doc_risks else None,
+            "risks_extra": [
+                presentation.citation({
+                    "clause_id": item["clause_id"], "page": item.get("page"), "quote": item["quote"],
+                    "doc_role": "policy", "kind": "selected_events",
+                })
+                for item in extras
+            ],
             "sum": presentation.citation({**sum_cite, "doc_role": "policy", "kind": "sum_insured"}) if sum_cite else None,
             "deductible": presentation.source_citation(from_doc_deductibles[0].source, "deductible")
             if from_doc_deductibles else None,
@@ -487,6 +498,7 @@ def _analyze_pdf_bytes(data: bytes, file_name: str, request: Request) -> dict[st
     }
     read_info = {
         "sum_cite": read.get("sum_cite"),
+        "risks_extra": list(read.get("risks_extra") or []),
         "sum_from_doc": bool(read.get("sum_cite")) and model.sum_insured_rub is not None,
         "notes": list(read.get("notes") or []),
         "confirmed": False,
