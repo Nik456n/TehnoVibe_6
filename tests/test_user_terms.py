@@ -428,3 +428,48 @@ def test_reader_gets_the_same_document_and_is_not_called_when_extraction_failed(
     monkeypatch.setattr(server, "extract_document", aborted)
     response = client.post("/analyze", files={"file": ("polis.pdf", POLICY_PDF.read_bytes(), "application/pdf")})
     assert response.status_code == 503 and calls == ["polis"]
+
+
+# ---------- риски названы в двух пунктах: второй не теряется ----------
+
+def _read_with_extra_risks(doc):
+    """Ответ чтения условий: основной пункт 3 с ДТП и проверенный отдельно пункт с угоном."""
+    return {
+        "terms": {"selected_events": ["road_accident"], "selected_events_clause_id": "3",
+                  "selected_events_quote": "R1 ДТП п. 4.1"},
+        "sum_cite": None,
+        "risks_extra": [{"clause_id": "3", "page": 1, "quote": "R2 Угон п. 4.2", "events": ["theft"]}],
+        "notes": ["Риски названы ещё и в пункте 3: мы отметили их тоже, проверьте список."],
+        "dropped": [], "tokens": 1, "error": None, "clauses_sent": ["3"],
+    }
+
+
+def test_risks_from_the_second_clause_are_preticked_with_their_own_citation(monkeypatch):
+    data = _upload_policy(monkeypatch, reader_fn=_read_with_extra_risks)
+    assert data["terms_prefill"]["events"] == ["road_accident", "theft"]
+    cites = data["terms_cites"]
+    assert cites["risks"]["quote"].startswith("R1") and cites["risks"]["doc"] == "Полис"
+    assert [c["quote"] for c in cites["risks_extra"]] == ["R2 Угон п. 4.2"]
+    assert cites["risks_extra"][0]["kind"] == "Выбранные риски" and cites["risks_extra"][0]["page"] == 1
+    assert data["terms_notes"] == ["Риски названы ещё и в пункте 3: мы отметили их тоже, проверьте список."]
+    # до подтверждения в разбор идёт только то, что подтверждено одним пунктом
+    assert sum(e["selected"] for e in data["events"]) == 1
+
+
+def test_confirming_all_found_risks_marks_them_as_client_data_and_drops_the_extra_citation(monkeypatch):
+    pid = _upload_policy(monkeypatch, reader_fn=_read_with_extra_risks)["policy_id"]
+    body = {"selected_events": ["road_accident", "theft"], "no_deductible": True}
+    after = client.post(f"/policy/{pid}/terms", json=body).json()
+    assert after["terms_confirmed"] is True and after["terms_by_user"] is True
+    assert after["terms_prefill"]["events"] == ["road_accident", "theft"]
+    assert after["terms_cites"]["risks"] is None and after["terms_cites"]["risks_extra"] == []
+    assert sum(e["selected"] for e in after["events"]) == 2
+
+
+def test_leaving_the_extra_risks_unticked_keeps_the_citation_from_the_policy(monkeypatch):
+    pid = _upload_policy(monkeypatch, reader_fn=_read_with_extra_risks)["policy_id"]
+    after = client.post(f"/policy/{pid}/terms", json={"selected_events": ["road_accident"], "no_deductible": True}).json()
+    assert after["terms_confirmed"] is True and after["terms_by_user"] is False
+    assert after["terms_prefill"]["events"] == ["road_accident"]
+    assert after["terms_cites"]["risks"]["quote"].startswith("R1") and after["terms_cites"]["risks_extra"] == []
+
