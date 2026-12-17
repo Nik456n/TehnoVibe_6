@@ -198,9 +198,89 @@ def test_upload_rejects_not_pdf():
 
 
 def test_upload_rejects_scan():
-    assert upload(pdf()).status_code == 422
+    response = upload(pdf())
+    assert response.status_code == 422
+    assert "Не удалось прочитать документ" in response.json()["detail"]
 
 
 def test_upload_never_shows_example_as_users_policy():
     response = upload(pdf("KASKO policy"))
-    assert response.json() == {"status": "not_ready", "file_name": "a.pdf"}
+    assert response.status_code == 422
+    assert "Не удалось прочитать документ" in response.json()["detail"]
+    assert "СеверПолис" not in response.text
+
+
+def test_upload_returns_readable_error_when_gigachat_unavailable(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+
+    def failing_extract(doc):
+        raise RuntimeError("Не задана переменная окружения GIGACHAT_CREDENTIALS.")
+
+    monkeypatch.setattr(server, "extract_document", failing_extract)
+    response = upload(pdf_bytes)
+    assert response.status_code == 503
+    assert "Не удалось прочитать документ" in response.json()["detail"]
+
+
+def test_upload_returns_readable_error_when_extract_aborted(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+
+    def aborted_extract(doc):
+        doc["rule_drafts"] = {}
+        doc["errors"] = [{"clause_id": "4.1", "error": "429", "attempts": 3}]
+        doc["aborted"] = True
+        return doc
+
+    monkeypatch.setattr(server, "extract_document", aborted_extract)
+    response = upload(pdf_bytes)
+    assert response.status_code == 503
+    assert "Не удалось прочитать документ" in response.json()["detail"]
+
+
+def test_upload_runs_full_chain_and_evaluates_uploaded_policy(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+
+    def fake_extract(doc):
+        doc["rule_drafts"] = {
+            "4.1": {
+                "rules": [{
+                    "kind": "coverage",
+                    "events": ["road_accident"],
+                    "when": [],
+                    "unparsed_condition": "",
+                    "quote": "в результате дорожно-транспортного происшествия",
+                }]
+            },
+            "5.2": {
+                "rules": [{
+                    "kind": "exclusion",
+                    "events": ["road_accident"],
+                    "when": [{"fact": "driver_intoxicated", "equals": True}],
+                    "unparsed_condition": "",
+                    "quote": "в состоянии алкогольного, наркотического или иного токсического опьянения",
+                }]
+            },
+        }
+        doc["errors"] = []
+        doc["aborted"] = False
+        return doc
+
+    monkeypatch.setattr(server, "extract_document", fake_extract)
+    response = client.post("/analyze", files={"file": ("my_kasko.pdf", pdf_bytes, "application/pdf")})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["status"] == "ok"
+    assert data["file_name"] == "my_kasko.pdf"
+    assert data["synthetic"] is False
+    assert data["policy_id"]
+    assert data["explanation"]["ready"] is True
+    assert data["gaps"]["ready"] is True
+
+    # Запрос /scenario по policy_id работает на загруженной модели (а не на учебном примере).
+    sc = client.post(
+        "/scenario",
+        json={"event": "road_accident", "facts": {"driver_intoxicated": True}, "policy_id": data["policy_id"]},
+    )
+    assert sc.status_code == 200
+    assert sc.json()["verdict"] == "no_data"  # в загруженном PDF selected_events не задан, не подменён примером
+
