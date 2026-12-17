@@ -1018,7 +1018,7 @@ function answerCard(){
         el("b", {}, a.payout_text), el("span", {class: "muted"}, a.payout_note)),
     !a.payout_text && a.payout_note && el("div", {class: "money"},
         el("span", {class: "muted"}, "Почему нет расчёта"), el("div", {}, a.payout_note)),
-    a.check_yourself.length > 0 && el("div", {}, el("h3", {}, "Проверьте сами"), a.check_yourself.map(c => cite(c, "check"))),
+    a.check_yourself.length > 0 && el("div", {}, el("h3", {}, "Если сомневаетесь, сверьте с текстом"), a.check_yourself.map(c => cite(c, "check"))),
     a.basis.length > 0 && el("div", {}, el("h3", {}, "На чём основан ответ"), a.basis.map(c => cite(c))),
     state.showMore && el("div", {}, el("h3", {}, "Условия, о которых мы не спрашивали"), a.more.map(c => cite(c))),
     a.more.length > 0 && el("div", {class: "row"}, button(state.showMore ? "Свернуть" : "Все пункты и цитаты",

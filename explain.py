@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from presentation import USER_CLAUSE_ID
+from presentation import USER_CLAUSE_ID, clause_reference
 from schema import (
     ASSUMED_FACTS,
     ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT,
@@ -109,7 +109,9 @@ def _condition_text(cond: Condition) -> str:
 def _format_rule_conditions(rule: Rule) -> str:
     parts = [_condition_text(c) for c in rule.when]
     if rule.unparsed_condition:
-        parts.append(f"условие из текста: «{rule.unparsed_condition}»")
+        ref = clause_reference(rule.unparsed_condition)
+        parts.append(f"условия покрытия описаны в п. {ref} правил" if ref
+                     else f"условие из текста: «{rule.unparsed_condition}»")
     return " и ".join(parts)
 
 
@@ -263,11 +265,14 @@ def _explain_event(model: PolicyModel, event: Event) -> dict[str, Any]:
     else:
         for cov in coverages:
             cond = _format_rule_conditions(cov)
-            text = (
-                f"Заплатят при наступлении события «{title}», если {cond} (п. {cov.source.clause_id})."
-                if cond
-                else f"Заплатят при наступлении события «{title}» (п. {cov.source.clause_id})."
-            )
+            ref = None if cov.when else clause_reference(cov.unparsed_condition)
+            if ref:  # в листе полиса условие только отсылает к пункту правил
+                text = (f"Риск «{title}» назван в полисе (п. {cov.source.clause_id}); "
+                        f"условия покрытия там описаны в п. {ref} правил.")
+            elif cond:
+                text = f"Заплатят при наступлении события «{title}», если {cond} (п. {cov.source.clause_id})."
+            else:
+                text = f"Заплатят при наступлении события «{title}» (п. {cov.source.clause_id})."
             when_covered.append(_make_phrase(text, found=True, source=cov.source, rule_id=cov.rule_id))
 
     for ex in exclusions:
@@ -295,23 +300,29 @@ def _explain_event(model: PolicyModel, event: Event) -> dict[str, Any]:
         defaults_for_event.update(ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT)
 
     seen_checks: set[tuple[str, str]] = set()
+    known_clauses = {r.source.clause_id for r in model.rules}
     for rule in active_rules:
         if rule.unparsed_condition:
             key = ("unparsed", rule.rule_id)
             if key not in seen_checks:
                 seen_checks.add(key)
-                check_yourself.append(_make_phrase(
-                    f"Проверьте вручную условие из п. {rule.source.clause_id}: «{rule.unparsed_condition}».",
-                    found=True,
-                    source=rule.source,
-                    rule_id=rule.rule_id,
-                ))
+                ref = clause_reference(rule.unparsed_condition)
+                # ссылка на пункт этого же документа: его условия учтены, проверять нечего
+                if ref is None or ref not in known_clauses:
+                    if ref:
+                        text = (f"Условия покрытия указаны в п. {ref} правил (ссылка в {_where(rule.source)}). "
+                                "Такого пункта в загруженном файле нет: загрузите PDF вместе с правилами, "
+                                "и мы разберём условия.")
+                    else:
+                        text = (f"Условие из {_where(rule.source)}: «{rule.unparsed_condition}». "
+                                "Мы не смогли проверить его сами; если сомневаетесь, откройте этот пункт.")
+                    check_yourself.append(_make_phrase(text, found=True, source=rule.source, rule_id=rule.rule_id))
         if not rule.quote_verified:
             key = ("unverified", rule.rule_id)
             if key not in seen_checks:
                 seen_checks.add(key)
                 check_yourself.append(_make_phrase(
-                    f"Проверьте точную формулировку в оригинале (п. {rule.source.clause_id}): цитата не подтверждена дословно.",
+                    f"Если сомневаетесь, сверьтесь с оригиналом (п. {rule.source.clause_id}): цитата не подтверждена дословно.",
                     found=True,
                     source=rule.source,
                     rule_id=rule.rule_id,
