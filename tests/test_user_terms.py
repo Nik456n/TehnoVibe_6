@@ -572,3 +572,111 @@ def test_check_yourself_wording_is_a_gentle_pointer_not_a_demand():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert "Проверьте сами" not in html and "Если сомневаетесь, сверьте с текстом" in html
 
+
+
+# ---------- условия, которые модель не свела к словарю обстоятельств: спрашиваем клиента ----------
+
+def _drafts_as_gigachat_read_them():
+    """Черновики в том виде, как живая модель прочитала объединённый PDF (по экранам разбора).
+
+    Пункт 4.1 получил «условие из текста» из второго предложения, пункт 4.2 тоже, а оговорка
+    «за исключением грабежа или разбоя» не сведена к обстоятельству «ключи отняты силой».
+    """
+    def exclusion(events, when, quote, unparsed=""):
+        return {"kind": "exclusion", "events": events, "when": when, "unparsed_condition": unparsed, "quote": quote}
+
+    return {
+        "3": _sheet_rules(),
+        "4.1": {"rules": [{
+            "kind": "coverage", "events": ["road_accident"], "when": [],
+            "unparsed_condition": "Факт ДТП подтверждается документами согласно п. 6.2.",
+            "quote": "Страховым случаем признаётся повреждение или гибель застрахованного транспортного средства "
+                     "в результате дорожно-транспортного происшествия"}]},
+        "4.2": {"rules": [{
+            "kind": "coverage", "events": ["theft"], "when": [], "unparsed_condition": "документ компетентного органа",
+            "quote": "при подтверждении события компетентным органом (документ компетентного органа)"}]},
+        "5.2": {"rules": [exclusion(
+            ALL_FIVE, [{"fact": "driver_intoxicated", "equals": True}],
+            "управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения")]},
+        "5.3": {"rules": [exclusion(
+            ALL_FIVE, [{"fact": "driver_listed", "equals": False}],
+            "не указанное в договоре страхования в качестве допущенного к управлению, "
+            "если договором установлен ограниченный список водителей",
+            unparsed="договором установлен ограниченный список водителей")]},
+        "5.5": {"rules": [exclusion(
+            ALL_FIVE, [{"fact": "driver_has_license", "equals": False}],
+            "управляло лицо, не имеющее права управления транспортным средством соответствующей категории")]},
+        "5.6": {"rules": [
+            exclusion(["theft"], [{"fact": "keys_or_docs_left_in_car", "equals": True}],
+                      "хищение транспортного средства, если ключи или документы на него были оставлены в транспортном средстве"),
+            {"kind": "carve_back", "events": ["theft"], "when": [], "unparsed_condition": "за исключением грабежа или разбоя",
+             "quote": "за исключением грабежа или разбоя"}]},
+    }
+
+
+def _upload_merged(monkeypatch, drafts):
+    pymupdf = pytest.importorskip("pymupdf")
+    import tempfile
+
+    merged = pymupdf.open(str(ROOT / "data" / "synthetic" / "client_policy.pdf"))
+    merged.insert_pdf(pymupdf.open(str(ROOT / "data" / "synthetic" / "rules.pdf")))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "polis_s_pravilami.pdf"
+        merged.save(str(path))
+        return _upload(monkeypatch, path, drafts)
+
+
+def _condition_questions(answer):
+    return [q for q in answer["questions"] if q["fact"].startswith("cond:")]
+
+
+def test_road_accident_with_a_condition_the_model_could_not_parse_is_asked_and_can_be_closed(monkeypatch):
+    pid = _upload_merged(monkeypatch, _drafts_as_gigachat_read_them())["policy_id"]
+    sober = {"driver_intoxicated": False, "driver_has_license": True}
+
+    asked = _scenario(pid, "road_accident", sober, 80_000)
+    assert asked["verdict"] == "depends" and asked["headline"] == "ДТП: ответьте на вопросы ниже."
+    (question,) = asked["questions"]  # про указатель «R1 ДТП п. 4.1» из листа полиса не спрашиваем
+    assert question["fact"].startswith("cond:")
+    assert "Факт ДТП подтверждается документами согласно п. 6.2." in question["text"]
+    assert "п. 4.1" in question["text"]
+
+    yes = _scenario(pid, "road_accident", {**sober, question["fact"]: True}, 80_000)
+    assert yes["verdict"] == "covered" and yes["payout_rub"] == 50_000
+    assert yes["badge"] == "Покрывается, есть оговорка" and yes["questions"] == []
+    assert [c["clause_id"] for c in yes["check_yourself"]] == ["5.3"]
+    assert any(a["fact"] == question["fact"] and "выполняется" in a["text"] for a in yes["answered"])
+
+    no = _scenario(pid, "road_accident", {**sober, question["fact"]: False}, 80_000)
+    assert no["verdict"] == "not_covered" and no["headline"] == "ДТП: условие покрытия не выполнено."
+    assert no["questions"] == [] and no["payout_rub"] is None
+
+
+def test_theft_asks_about_the_document_and_about_the_carve_back_and_each_answer_matters(monkeypatch):
+    pid = _upload_merged(monkeypatch, _drafts_as_gigachat_read_them())["policy_id"]
+    left = {"keys_or_docs_left_in_car": True}
+
+    asked = _scenario(pid, "theft", left)
+    assert asked["verdict"] == "depends"
+    cover_q, carve_q = _condition_questions(asked)
+    assert "документ компетентного органа" in cover_q["text"] and "оговорк" in carve_q["text"]
+
+    robbery = _scenario(pid, "theft", {**left, cover_q["fact"]: True, carve_q["fact"]: True})
+    assert robbery["verdict"] == "covered"
+    plain_theft = _scenario(pid, "theft", {**left, cover_q["fact"]: True, carve_q["fact"]: False})
+    assert plain_theft["verdict"] == "not_covered"
+    no_document = _scenario(pid, "theft", {**left, cover_q["fact"]: False})
+    assert no_document["verdict"] == "not_covered" and no_document["questions"] == []
+
+
+def test_condition_answers_are_checked_by_the_endpoint(monkeypatch):
+    pid = _upload_merged(monkeypatch, _drafts_as_gigachat_read_them())["policy_id"]
+    response = client.post("/scenario", json={"event": "road_accident", "facts": {"cond:no_such_rule": True},
+                                              "policy_id": pid})
+    assert response.status_code == 422
+
+
+def test_example_policy_screens_do_not_change():
+    answer = _scenario(None, "road_accident", DRIVER_OK, 100_000)
+    assert answer["verdict"] == "covered" and answer["payout_rub"] is not None
+    assert not _condition_questions(answer)

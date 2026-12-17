@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from clauses import clause_reference
 from schema import Event, Fact, PolicyModel
 
 EVENT_TITLES = {
@@ -50,19 +51,44 @@ DOC_TITLES = {"policy": "Полис", "rules": "Правила", "addendum": "Д
 # Параметры полиса, которые клиент указал сам (см. user_terms.py): это не цитата из документа.
 USER_CLAUSE_ID = "user"
 
-_CLAUSE_REFERENCE = re.compile(
-    r"^\s*(?:(?:см\.|согласно|в соответствии с)\s*)?(?:п\.?|пп\.?|пункт\w*)\s*(\d+(?:\.\d+)*)(?:\s+правил\w*)?\s*[.;,]?\s*$",
-    re.IGNORECASE,
-)
+# Ответ клиента про условие, которое программа не смогла разобрать сама, приходит вместе с остальными
+# ответами под ключом «cond:<rule_id>» (да = условие выполняется). Движок получает их отдельно.
+CONDITION_PREFIX = "cond:"
 
 
-def clause_reference(text: str | None) -> str | None:
-    """Номер пункта, если «условие» состоит только из ссылки на пункт («п. 4.1»), иначе None.
+def split_answers(raw: dict[str, bool]) -> tuple[dict[str, bool], dict[str, bool]]:
+    """Делит ответы клиента на обстоятельства (Fact) и ответы про нераспознанные условия правил."""
+    facts: dict[str, bool] = {}
+    confirmed: dict[str, bool] = {}
+    for key, value in raw.items():
+        if key.startswith(CONDITION_PREFIX):
+            confirmed[key[len(CONDITION_PREFIX):]] = value
+        else:
+            facts[key] = value
+    return facts, confirmed
 
-    В листе полиса риски перечислены таблицей со ссылкой на пункт правил. Это указатель, а не условие.
-    """
-    match = _CLAUSE_REFERENCE.match(text or "")
-    return match.group(1) if match else None
+
+def _shorten(text: str, limit: int = 220) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def condition_question(rule) -> dict[str, str]:
+    """Вопрос клиенту про условие, которое нейросеть выписала из пункта, а словарь обстоятельств его не знает."""
+    clause = rule.source.clause_id
+    quote = _shorten(rule.unparsed_condition)
+    if rule.kind == "carve_back":
+        text = f"Подходит ли ваш случай под оговорку из п. {clause}: «{quote}»?"
+    else:
+        text = f"Выполняется ли условие из п. {clause}: «{quote}»?"
+    return {"fact": CONDITION_PREFIX + rule.rule_id, "text": text}
+
+
+def condition_answer_text(rule, holds: bool) -> str:
+    clause = rule.source.clause_id
+    if rule.kind == "carve_back":
+        return f"под оговорку из п. {clause} {'подходит' if holds else 'не подходит'}"
+    return f"условие из п. {clause} {'выполняется' if holds else 'не выполняется'}"
 
 
 _DRIVER_CONDITIONS = {
@@ -158,6 +184,12 @@ def present(
     """Превращает ответ движка в то, что показывает экран."""
     verdict = result["verdict"]
     rules = {r.rule_id: r for r in model.rules}
+    facts, confirmed = split_answers(facts)
+    # Про условие, состоящее только из ссылки на пункт («п. 4.1»), спрашивать нечего: это указатель.
+    condition_questions = [
+        condition_question(rules[rid]) for rid in result.get("missing_conditions", [])
+        if rid in rules and clause_reference(rules[rid].unparsed_condition) is None
+    ]
     assumed = result.get("assumed_facts", [])
     caveats = result["caveat_rules"]
     # Ссылка на пункт, который есть в этом же документе, ничего не оставляет на ручную проверку:
@@ -205,7 +237,7 @@ def present(
             headline = f"{title}: сработало исключение."
     elif verdict == "depends":
         badge, tone = "Зависит от обстоятельств", "warn"
-        if result["missing_facts"]:
+        if result["missing_facts"] or condition_questions:
             headline = f"{title}: ответьте на вопросы ниже."
         else:
             refs = [clause_reference(rules[rid].unparsed_condition) for rid in manual]
@@ -232,9 +264,12 @@ def present(
                               if f.value in assumed],
         # порядок вопросов как в QUESTIONS: сначала про водителя
         "questions": [{"fact": f.value, "text": text} for f, text in QUESTIONS.items()
-                      if f.value in result["missing_facts"]],
+                      if f.value in result["missing_facts"]] + condition_questions,
         "answered": [
             {"fact": f, "text": ANSWERED[Fact(f)][0 if value else 1]} for f, value in facts.items()
+        ] + [
+            {"fact": CONDITION_PREFIX + rid, "text": condition_answer_text(rules[rid], value)}
+            for rid, value in confirmed.items() if rid in rules
         ],
         "payout_rub": payout,
         "payout_text": money(payout) if payout is not None else None,

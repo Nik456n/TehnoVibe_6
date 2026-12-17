@@ -358,8 +358,9 @@ def scenario(body: ScenarioIn) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail="Загруженный полис не найден. Загрузите PDF ещё раз.")
     else:
         model, _ = load_example()
+    facts, confirmed = presentation.split_answers(body.facts)
     try:
-        result = evaluate(model, body.event, body.facts, body.loss_rub)
+        result = evaluate(model, body.event, facts, body.loss_rub, confirmed)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return presentation.present(model, body.event, body.facts, body.loss_rub, result)
