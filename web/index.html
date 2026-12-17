@@ -774,10 +774,14 @@ function resultScreen(){
   setDemo(Boolean(state.policy.synthetic));
   const tabs = [["plain", "Простыми словами"], ["whatif", "А если…"], ["gaps", "Пробелы в покрытии"]];
   const body = state.tab === "plain" ? plainTab() : state.tab === "gaps" ? gapsTab() : whatIfTab();
+  const notice = state.policy.notice
+    ? [el("div", {class: "note", role: "status"}, state.policy.notice)]
+    : [];
   app.replaceChildren(
     el("div", {class: "title-row"},
       el("div", {}, el("h1", {}, "Разбор полиса КАСКО"), el("div", {class: "muted"}, state.policy.files.policy_file)),
       button("Загрузить другой полис", () => uploadScreen("policy"))),
+    ...notice,
     el("nav", {class: "tabs"}, tabs.map(([id, text]) =>
       button(text, () => { state.tab = id; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
     body);

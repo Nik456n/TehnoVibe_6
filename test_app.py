@@ -4,9 +4,19 @@ from fastapi.testclient import TestClient
 
 import app as server
 import presentation
+import usage_limit
 from schema import Event, Fact
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _no_usage_limit(monkeypatch):
+    """По умолчанию лимит выключен, чтобы тесты не мешали друг другу; нужный тест включает его сам."""
+    monkeypatch.setenv("LIMIT_DISABLED", "1")
+    usage_limit.reset_default_limiter()
+    yield
+    usage_limit.reset_default_limiter()
 DRIVER_OK = {"driver_listed": True, "driver_intoxicated": False, "driver_has_license": True}
 
 
@@ -213,7 +223,7 @@ def test_upload_never_shows_example_as_users_policy():
 def test_upload_returns_readable_error_when_gigachat_unavailable(monkeypatch):
     pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
 
-    def failing_extract(doc):
+    def failing_extract(doc, **kwargs):
         raise RuntimeError("Не задана переменная окружения GIGACHAT_CREDENTIALS.")
 
     monkeypatch.setattr(server, "extract_document", failing_extract)
@@ -225,7 +235,7 @@ def test_upload_returns_readable_error_when_gigachat_unavailable(monkeypatch):
 def test_upload_returns_readable_error_when_extract_aborted(monkeypatch):
     pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
 
-    def aborted_extract(doc):
+    def aborted_extract(doc, **kwargs):
         doc["rule_drafts"] = {}
         doc["errors"] = [{"clause_id": "4.1", "error": "429", "attempts": 3}]
         doc["aborted"] = True
@@ -240,7 +250,7 @@ def test_upload_returns_readable_error_when_extract_aborted(monkeypatch):
 def test_upload_runs_full_chain_and_evaluates_uploaded_policy(monkeypatch):
     pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
 
-    def fake_extract(doc):
+    def fake_extract(doc, **kwargs):
         doc["rule_drafts"] = {
             "4.1": {
                 "rules": [{
@@ -273,6 +283,7 @@ def test_upload_runs_full_chain_and_evaluates_uploaded_policy(monkeypatch):
     assert data["file_name"] == "my_kasko.pdf"
     assert data["synthetic"] is False
     assert data["policy_id"]
+    assert data["notice"] == server.UPLOAD_NOTICE
     assert data["explanation"]["ready"] is True
     assert data["gaps"]["ready"] is True
 
@@ -284,3 +295,61 @@ def test_upload_runs_full_chain_and_evaluates_uploaded_policy(monkeypatch):
     assert sc.status_code == 200
     assert sc.json()["verdict"] == "no_data"  # в загруженном PDF selected_events не задан, не подменён примером
 
+
+
+def _ok_extract(doc, **kwargs):
+    doc["rule_drafts"] = {}
+    doc["errors"] = []
+    doc["aborted"] = False
+    return doc
+
+
+def test_upload_turns_off_cache_for_client_documents(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+    seen = {}
+
+    def spy_extract(doc, **kwargs):
+        seen.update(kwargs)
+        return _ok_extract(doc)
+
+    monkeypatch.setattr(server, "extract_document", spy_extract)
+    response = upload(pdf_bytes)
+    assert response.status_code == 200, response.text
+    assert seen.get("cache_dir", "не передан") is None
+
+
+def test_upload_does_not_use_file_name_as_insurer(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+    monkeypatch.setattr(server, "extract_document", _ok_extract)
+    response = client.post("/analyze", files={"file": ("Иванов Иван полис.pdf", pdf_bytes, "application/pdf")})
+    assert response.status_code == 200, response.text
+    assert "Иванов" not in response.json()["insurer"]
+
+
+def test_upload_rejects_document_with_too_many_clauses(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+    monkeypatch.setattr(server, "MAX_EXTRACT_CLAUSES", 3)
+    called = []
+    monkeypatch.setattr(server, "extract_document", lambda doc, **kw: called.append(1) or _ok_extract(doc))
+    response = upload(pdf_bytes)
+    assert response.status_code == 422
+    assert "слишком большой" in response.json()["detail"]
+    assert not called  # до нейросети дело не дошло
+
+
+def test_upload_limit_returns_429_and_rejected_files_do_not_use_it(monkeypatch):
+    pdf_bytes = (server.ROOT / "data" / "synthetic" / "rules.pdf").read_bytes()
+    monkeypatch.setenv("LIMIT_DISABLED", "0")
+    monkeypatch.setenv("LIMIT_PER_IP_PER_DAY", "2")
+    monkeypatch.setenv("LIMIT_GLOBAL_PER_DAY", "100")
+    usage_limit.reset_default_limiter()
+    monkeypatch.setattr(server, "extract_document", _ok_extract)
+
+    # не PDF отклоняется до лимита и его не тратит
+    assert client.post("/analyze", files={"file": ("x.pdf", b"not a pdf", "application/pdf")}).status_code == 400
+
+    assert upload(pdf_bytes).status_code == 200
+    assert upload(pdf_bytes).status_code == 200
+    third = upload(pdf_bytes)
+    assert third.status_code == 429
+    assert "Retry-After" in third.headers
