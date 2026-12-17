@@ -1,4 +1,5 @@
 """Автотесты подсчёта метрик (metrics.py) на сценариях и разметке исключений data/gold."""
+import json
 import pathlib
 import subprocess
 import sys
@@ -35,7 +36,26 @@ def test_evaluate_scenarios_accuracy_and_mismatches(tmp_path):
     assert reasons["SC-4"] == "verdict_mismatch"
 
 
-def test_evaluate_exclusions_supports_ru_and_en_kind_and_reports_diff(tmp_path):
+QUOTES = {r.source.clause_id: r.source.quote for r in MOCK_MODEL.rules}
+
+
+def _gold_csv(path, rows):
+    header = "doc_id;clause_id;page;kind;events;fact;equals;quote;annotator;comment"
+    lines = [header]
+    for clause_id, kind, quote in rows:
+        lines.append(f'mock_rules;{clause_id};7;{kind};;;;"{quote}";a;')
+    path.write_text("\n".join(lines), encoding="utf-8-sig")
+
+
+def _model_with_clause_id(clause_id_from: str, clause_id_to: str) -> PolicyModel:
+    data = json.loads(MOCK_MODEL.model_dump_json())
+    for rule in data["rules"]:
+        if rule["source"]["clause_id"] == clause_id_from:
+            rule["source"]["clause_id"] = clause_id_to
+    return PolicyModel.model_validate(data)
+
+
+def test_evaluate_exclusions_matches_by_quote_and_reports_diff(tmp_path):
     gold_dir = tmp_path / "gold"
     gold_dir.mkdir()
     # Шаблон и scenarios.csv в папке gold должны игнорироваться
@@ -46,30 +66,145 @@ def test_evaluate_exclusions_supports_ru_and_en_kind_and_reports_diff(tmp_path):
     )
     (gold_dir / "scenarios.csv").write_text("case_id;event\n", encoding="utf-8")
 
-    # В mock_policy.json исключения в пунктах: 4.2.3, 4.2.4, 4.3.1, 4.4.2, 4.5.1
-    # В разметке укажем 4 совпадающих (часть как «запрет», часть как «exclusion»),
-    # 1 лишнее в разметке (4.9.9 -> FN), и отсутствует 4.5.1 (значит в модели это FP), плюс одну оговорку (не учитывать).
-    (gold_dir / "mock_rules.csv").write_text(
-        "\n".join([
-            "doc_id;clause_id;page;kind;events;fact;equals;quote;annotator;comment",
-            "mock_rules;4.2.3;7;запрет;road_accident;driver_listed;false;q1;a;",
-            "mock_rules;4.2.4;7;EXCLUSION;road_accident;driver_intoxicated;true;q2;a;",
-            "mock_rules;4.3.1;8;запрет;theft;keys_or_docs_left_in_car;true;q3;a;",
-            "mock_rules;4.3.1.1;8;оговорка;theft;keys_taken_by_robbery;true;cb;a;",
-            "mock_rules;4.4.2;9;запрет;natural;;;q4;a;",
-            "mock_rules;4.9.9;10;exclusion;fire;;;missing;a;",
-        ]),
-        encoding="utf-8-sig",
-    )
+    # Номера в разметке нарочно в другом стиле: сверка идёт по цитатам. Регистр и кавычки тоже другие.
+    _gold_csv(gold_dir / "mock_rules.csv", [
+        ('п. 4.2.3 пп. "а"', "запрет", QUOTES["4.2.3"]),
+        ("4.2.4", "EXCLUSION", "«" + QUOTES["4.2.4"].upper() + "»"),
+        ("4.3.1", "запрет", QUOTES["4.3.1"]),
+        ("4.3.1.1", "оговорка", QUOTES["4.3.1.1"]),
+        ("4.4.2", "запрет", QUOTES["4.4.2"]),
+        ("4.9.9", "exclusion", "Совсем другой пункт про то, чего в модели нет и быть не должно."),
+    ])
 
     res = metrics.evaluate_exclusions(MOCK_MODEL, gold_dir)
-    assert res["tp"] == 4
-    assert res["predicted_count"] == 5
-    assert res["gold_count"] == 5
+    assert res["no_common_docs"] is False
+    assert res["tp_predicted"] == 4 and res["predicted_count"] == 5
+    assert res["tp_gold"] == 4 and res["gold_count"] == 5
     assert res["precision"] == 4 / 5
     assert res["recall"] == 4 / 5
     assert res["false_positives"] == ["4.5.1"]
     assert res["false_negatives"] == ["4.9.9"]
+
+
+def test_quotes_match_ignores_case_yo_quotes_and_hyphen_breaks():
+    base = "Не покрывается ущерб, если водитель находился в состоянии опьянения."
+    assert metrics.quotes_match(base, base.upper())
+    assert metrics.quotes_match("Всё, что связано с ремонтом", "все что связано с ремонтом")
+    assert metrics.quotes_match("согласно «нормативно- правовым» актам", 'согласно "нормативно-правовым" актам')
+    # размеченный фрагмент целиком внутри более длинной цитаты, и наоборот
+    assert metrics.quotes_match("водитель находился в состоянии опьянения", base)
+    assert metrics.quotes_match(base, "водитель находился в состоянии опьянения")
+    # одно лишнее слово в 10 словах: не меньше 80% слов совпало по порядку
+    assert metrics.quotes_match(
+        "хищение ТС если ключи были оставлены в салоне без присмотра владельца",
+        "хищение ТС если ключи были явно оставлены в салоне без присмотра владельца",
+    )
+    assert not metrics.quotes_match(base, "Страховая сумма устанавливается по соглашению сторон договора.")
+    # короткие общие фразы не считаются совпадением, если не входят целиком
+    assert not metrics.quotes_match("не покрывается ущерб", "ущерб не покрывается")
+
+
+def test_exclusions_from_unmarked_sections_are_not_counted(tmp_path):
+    gold_path = tmp_path / "mock_rules.csv"
+    _gold_csv(gold_path, [(cid, "запрет", QUOTES[cid]) for cid in ("4.2.3", "4.2.4", "4.3.1", "4.4.2")])
+    model = _model_with_clause_id("4.5.1", "7.1")  # раздел 7 в разметке не размечен
+
+    res = metrics.evaluate_exclusions(model, gold_path)
+    assert res["out_of_scope"] == 1
+    assert res["predicted_count"] == 4
+    assert res["precision"] == 1.0 and res["recall"] == 1.0
+
+
+def test_prediction_matching_gold_carve_back_is_false_positive_with_note(tmp_path):
+    gold_path = tmp_path / "mock_rules.csv"
+    _gold_csv(gold_path, [
+        ("4.5.1", "оговорка", QUOTES["4.5.1"]),
+        ("4.2.3", "запрет", QUOTES["4.2.3"]),
+    ])
+    res = metrics.evaluate_exclusions(MOCK_MODEL, gold_path)
+    fp = [m for m in res["mismatches"] if m["type"] == "false_positive" and m["clause_id"] == "4.5.1"]
+    assert fp and "другой вид" in fp[0]["note"]
+
+
+def test_no_common_docs_is_reported_instead_of_zero_precision(tmp_path):
+    gold_path = tmp_path / "other.csv"
+    gold_path.write_text(
+        "doc_id;clause_id;page;kind;events;fact;equals;quote;annotator;comment\n"
+        "other_doc;1.1;1;запрет;;;;Какая-то совсем другая цитата документа;a;\n",
+        encoding="utf-8-sig",
+    )
+    res = metrics.evaluate_exclusions(MOCK_MODEL, gold_path)
+    assert res["no_common_docs"] is True
+    report = metrics.format_report({
+        "scenarios": {"matched": 0, "total": 0, "accuracy": 0.0, "mismatches": []},
+        "exclusions": res,
+    })
+    assert "нет общих документов" in report
+    assert "precision=0" not in report
+
+
+def test_clause_matches_accepts_sub_items_but_not_prefix_collisions():
+    assert metrics._clause_matches("4.4.1", "4.4.1 п.2")
+    assert metrics._clause_matches("п. 4.4.1", "4.4.1")
+    assert metrics._clause_matches("ст.21", "ст.21 п.1")
+    assert not metrics._clause_matches("4.4.1", "4.4.10")
+    assert not metrics._clause_matches("", "4.4.1")
+
+
+def test_scenarios_filter_by_doc_id_and_invalid_row_does_not_crash(tmp_path):
+    csv_path = tmp_path / "scenarios.csv"
+    csv_path.write_text(
+        "\n".join([
+            "case_id;doc_id;event;facts;expected_verdict;clause_id;comment",
+            "A-1;mock_rules;road_accident;driver_listed=да, driver_intoxicated=да, driver_has_license=да;not_covered;4.2.4;ok",
+            "A-2;mock_rules;road_accident;theft_qualification=кража;covered;3.1;неизвестный факт",
+            "B-1;other_doc;road_accident;driver_listed=да;covered;3.1;чужой документ",
+        ]),
+        encoding="utf-8-sig",
+    )
+    res = metrics.evaluate_scenarios(MOCK_MODEL, csv_path, doc_id="mock_rules")
+    assert res["total"] == 2 and res["matched"] == 1
+    assert [m["reason"] for m in res["mismatches"]] == ["invalid_row"]
+
+
+def test_directory_mode_reports_per_document_and_role_totals(tmp_path, capsys):
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    (cards / "mock_rules.json").write_text(MOCK_MODEL.model_dump_json(), encoding="utf-8")
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    _gold_csv(gold / "mock_rules.csv", [(cid, "запрет", QUOTES[cid]) for cid in ("4.2.3", "4.2.4")])
+    (gold / "no_card.csv").write_text(
+        "doc_id;clause_id;page;kind;events;fact;equals;quote;annotator;comment\n"
+        "no_card_doc;1.1;1;запрет;;;;Цитата документа без готовой карточки;a;\n",
+        encoding="utf-8-sig",
+    )
+    sources = tmp_path / "sources.csv"
+    sources.write_text(
+        "doc_id;insurer;url;edition;downloaded_at;role\n"
+        "mock_rules;Учебный;u;2026-01-01;2026-12-17;test\n"
+        "no_card_doc;Другой;u;2026-01-01;2026-12-17;dev\n",
+        encoding="utf-8-sig",
+    )
+    scenarios = tmp_path / "scenarios.csv"
+    scenarios.write_text(
+        "case_id;doc_id;event;facts;expected_verdict;clause_id;comment\n"
+        "A-1;mock_rules;road_accident;driver_listed=да, driver_intoxicated=да, driver_has_license=да;not_covered;4.2.4;ok\n"
+        "A-2;mock_rules;road_accident;driver_listed=да, driver_intoxicated=нет, driver_has_license=да;covered;3.1;ok\n",
+        encoding="utf-8-sig",
+    )
+
+    code = metrics.main([
+        "--policy-dir", str(cards), "--gold", str(gold),
+        "--scenarios", str(scenarios), "--sources", str(sources),
+    ])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "mock_rules" in out and "НЕТ КАРТОЧКИ" in out
+    assert "ТЕСТОВЫЕ документы" in out
+    assert "сценарии 2/2" in out
+    # у документа без карточки нет цифр, и в итоги разработки он не попадает
+    assert "Документы разработки" not in out
 
 
 def test_metrics_cli_prints_both_metrics_and_mismatches(tmp_path):
