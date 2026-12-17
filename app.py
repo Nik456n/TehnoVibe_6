@@ -65,6 +65,9 @@ _UPLOADED_LOCK = threading.Lock()
 
 app = FastAPI(title="Страховой разбор")
 
+import osago_api  # noqa: E402  ОСАГО: отдельный модуль, подключается одним роутером
+app.include_router(osago_api.router)
+
 
 def _read_json(path: pathlib.Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
