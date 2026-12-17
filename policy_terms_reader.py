@@ -145,6 +145,35 @@ def _has_number(value: float, quote: str) -> bool:
     return any(abs(n - value) < 0.005 for n in numbers_in(quote))
 
 
+def _widen_quote(quote: str, clause_id: str, clauses: list[dict[str, Any]]) -> str:
+    """Слишком короткую цитату расширяет соседними словами того же пункта.
+
+    В таблице рисков модель часто цитирует одно слово («ДТП», «Угон», «Пожар»), а цитата короче
+    MIN_QUOTE_CHARS не принимается. Расширенный текст по-прежнему дословно из полиса. Расширяем только
+    в пункте, который назвала модель, и только если слово встречается в нём один раз: иначе неясно,
+    какое именно вхождение она имела в виду.
+    """
+    short = normalize_text(quote)
+    if not short or len(short) >= MIN_QUOTE_CHARS:
+        return quote
+    named = [c for c in clauses if str(c.get("clause_id")) == str(clause_id)]
+    if len(named) != 1:
+        return quote
+    words = normalize_text(str(named[0].get("text") or "")).split(" ")
+    target = short.split(" ")
+    hits = [i for i in range(len(words) - len(target) + 1) if words[i:i + len(target)] == target]
+    if len(hits) != 1:
+        return quote
+    start, end = hits[0], hits[0] + len(target)
+    while len(" ".join(words[start:end])) < MIN_QUOTE_CHARS and (start > 0 or end < len(words)):
+        if end < len(words):
+            end += 1
+        else:
+            start -= 1
+    widened = " ".join(words[start:end])
+    return widened if len(widened) >= MIN_QUOTE_CHARS else quote
+
+
 def _resolve_clause(clause_id: str, quote: str, clauses: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Пункт, в котором цитата стоит дословно. Номер от модели не обязателен: при ошибке ищем цитату сами."""
     if len(normalize_text(quote)) < MIN_QUOTE_CHARS:
@@ -185,6 +214,9 @@ def build_terms(draft: TermsDraft, doc: dict[str, Any]) -> dict[str, Any]:
     и `dropped` с причинами отказа (для отладки и тестов).
     """
     clauses = list(doc.get("clauses") or [])
+    for group in (draft.risks, draft.sum_insured, draft.deductibles, draft.deductible_absent):
+        for item in group:
+            item.quote = _widen_quote(item.quote, item.clause_id, clauses)
     terms: dict[str, Any] = {}
     notes: list[str] = []
     dropped: list[dict[str, Any]] = []
@@ -313,7 +345,7 @@ def build_terms(draft: TermsDraft, doc: dict[str, Any]) -> dict[str, Any]:
 # ---------- вызов модели ----------
 
 def _empty(error: str | None = None, note: str | None = None) -> dict[str, Any]:
-    return {"terms": {}, "sum_cite": None, "risks_extra": [], "notes": [note] if note else [], "dropped": [],
+    return {"terms": {}, "sum_cite": None, "risks_extra": [], "notes": [note] if note else [], "dropped": [], "draft": None,
             "tokens": 0, "error": error, "clauses_sent": []}
 
 
@@ -374,8 +406,9 @@ def read_policy_terms(
         if own_client is not None:
             own_client.__exit__(None, None, None)
 
+    raw_draft = draft.model_dump(mode="json")  # что ответила модель до проверки: нужно, чтобы понять, почему что-то отброшено
     result = build_terms(draft, doc)
-    result.update(tokens=tokens, error=None, clauses_sent=[str(c.get("clause_id")) for c in clauses])
+    result.update(tokens=tokens, error=None, clauses_sent=[str(c.get("clause_id")) for c in clauses], draft=raw_draft)
     return result
 
 
@@ -390,7 +423,7 @@ def with_extra_risks(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def compare_with_gold(terms: dict[str, Any], gold: dict[str, Any]) -> dict[str, str]:
-    """Сверка принятого с эталоном. «не найдено» допустимо (клиент отметит сам), «ОШИБКА» нет: принято неверное.
+    """Сверка принятого с эталоном. «не найдено» и «неполно» допустимы (клиент отметит сам), «ОШИБКА» нет: принято неверное.
 
     Эталон: {"events": [...], "sum_insured_rub": число|null, "deductible": "none" | null |
     {"kind": "unconditional", "amount_rub": 30000} | {"kind": ..., "percent_of_sum": 1.5}}.
@@ -402,6 +435,9 @@ def compare_with_gold(terms: dict[str, Any], gold: dict[str, Any]) -> dict[str, 
         out["риски"] = "не найдено"
     elif set(terms["selected_events"]) == want_events:
         out["риски"] = "верно"
+    elif set(terms["selected_events"]) < want_events:
+        # Это не ошибка принятого, но клиент должен сам отметить недостающее: иначе «А если» скажет «риск не выбран».
+        out["риски"] = f"неполно: не нашли {sorted(want_events - set(terms['selected_events']))}"
     else:
         out["риски"] = f"ОШИБКА: приняли {sorted(terms['selected_events'])}, в полисе {sorted(want_events)}"
 
@@ -438,6 +474,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("pdf_path", type=pathlib.Path, help="PDF полиса")
     parser.add_argument("--gold", type=pathlib.Path, help="JSON с эталоном: {имя_файла_без_pdf: {events, sum_insured_rub, deductible}}")
     parser.add_argument("--prompt", type=pathlib.Path, default=PROMPT_PATH, help="файл с промптом (по умолчанию prompt_terms.txt)")
+    parser.add_argument("--raw", action="store_true", help="показать ответ модели до проверки кодом")
     args = parser.parse_args(argv[1:])
     import pipeline
 
@@ -451,6 +488,9 @@ def main(argv: list[str]) -> int:
         print(f"Не получилось: {result['error']}")
         return 2
     print(f"Пунктов отправлено в модель: {len(result['clauses_sent'])} ({', '.join(result['clauses_sent'])}), токенов: {result['tokens']}")
+    if args.raw:
+        print("\nОтвет модели до проверки:")
+        print(json.dumps(result.get("draft"), ensure_ascii=False, indent=2))
     print("\nПринято (это уйдёт в разбор):")
     print(json.dumps(result["terms"], ensure_ascii=False, indent=2))
     print("\nСтраховая сумма, где нашли:", json.dumps(result["sum_cite"], ensure_ascii=False))
