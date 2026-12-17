@@ -1,14 +1,14 @@
-﻿doc_id;insurer;url;edition;downloaded_at;role
+doc_id;insurer;url;edition;downloaded_at;role
 ingos_2025-05-13;Ингосстрах;https://www.ingos.ru/docs/prav_strakh_ts-13-05-2025.pdf;2025-05-13;2026-12-04;dev
 reso_2025-02-03;РЕСО-Гарантия;https://reso.ru/about/rules/individual/auto/kasco/sredstv-avtotransporta-tarify-03022025.pdf;2025-02-03;2026-12-04;dev
-sogaz_2023-03-27;СОГАЗ;https://www.sogaz.ru/upload/iblock/c2a/4tk1zkwowluk0wyuvjghhwqpwyadideu/170_Pravila-strakhovaniya-TS-GO-FR-GAP-ot-27.03.2023.pdf;2023-03-27;2026-12-04;test
-renins_2024-01-24;Ренессанс Страхование;https://www.renins.ru/Media/Default/doc/rules_new/150-24.pdf;2024-01-24;2026-12-04;test
-tinkoff_2024-07-15;Т-Страхование;https://cdn.tinsurance.ru/static/documents/kasko_15072024.pdf;2024-07-15;2026-12-04;test
+sogaz_2023-03-27;СОГАЗ;https://www.sogaz.ru/upload/iblock/c2a/4tk1zkwowluk0wyuvjghhwqpwyadideu/170_Pravila-strakhovaniya-TS-GO-FR-GAP-ot-27.03.2023.pdf;2023-03-27;2026-12-16;test
+renins_2019-04-12;Ренессанс Страхование;https://www.renins.ru/Media/Default/doc/rules_new/49.pdf;2019-04-12;2026-12-16;test
+tinkoff_2024-07-15;Т-Страхование;https://cdn.tinsurance.ru/static/documents/kasko_15072024.pdf;2024-07-15;2026-12-16;test
 vsk_171.6;ВСК;https://www.vsk.ru/cms/assets/1179953c-dc8f-45f9-9d46-8eaba56b9c10;20.12.2024;2026-12-04;market
-zetta_2024-06-24;Зетта Страхование;https://www.zettains.ru/upload/rules/Pravila_GAP+.pdf;2024-06-24;2026-12-04;market
-energogarant;Энергогарант;https://services.energogarant.ru/service/kascocalc/asset/Pravila.pdf;;2026-12-04;market
+zetta_2024-05-15;Зетта Страхование;https://zettains.ru/upload/rules/pravila-dst-ao-na-sayt.pdf;2024-05-15;2026-12-16;market
+energogarant;Энергогарант;https://nrg.storage.yandexcloud.net/medialibrary/ca2/ca2b8a4b1792d4070c741415069eeae8/Pravila-kombinirovannogo-strakhovaniya-avtotransportnykh-sredstv_73-ot-28.05.2025.pdf;2025-05-28;2026-12-16;market
 alfa_2025-05-29;АльфаСтрахование;https://alfastrah.com/upload/iblock/da8/6hxelk9vq4cnlhue3okjcluz1lowk2k0.pdf;2025-05-29;2026-12-04;market
 soglasie_2023-10-04;Согласие;https://xn----8sbjf0ccs.xn--p1ai/download/soglasie-kasko.pdf;2023-10-04;2026-12-04;market
-astrovolga;Астро-Волга;https://astrovolga.ru/upload/iblock/501/1pr_Prav_1500_003_-KASKO-iPril1_38l_.pdf;;2026-12-04;market
+astrovolga;Астро-Волга;https://astrovolga.ru/upload/iblock/b01/prjmn4sdbql2sjok2qoe2iolsf60n7lr.pdf;2021-12-03;2026-12-16;market
 sovcomins_2023-09-01;Совкомбанк Страхование;https://sovcomins.ru/upload/pravila/kasko_11_23.pdf;2023-09-01;2026-12-04;market
-rgs_150221;Росгосстрах;https://old.rgs.ru/upload/iblock/cd1/pravila102_150221.pdf;15.02.2021;2026-12-05;market
+rgs_171_2026-10-28;Росгосстрах;https://www-data.rgs.ru/upload/iblock/c2c/qwypojlomy30xyxcjnkqoaaymehhc9an/Pravila-KASKO-_-171.pdf;2026-10-28;2026-12-16;market

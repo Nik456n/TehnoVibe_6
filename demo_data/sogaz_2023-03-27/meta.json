@@ -1,0 +1,11 @@
+{
+  "policy_file": "client_policy.pdf",
+  "rules_title": "Правила страхования транспортных средств, гражданской ответственности и финансовых рисков владельцев транспортных средств",
+  "rules_edition": "Правила от 05.12.2019 с изменениями и дополнениями по приказу от 27.03.2023 № 238",
+  "demo_policy_is_synthetic": true,
+  "note": "Учебные параметры policy_terms.json заданы проектом и не являются реальным договором страхования.",
+  "rules_doc_id": "sogaz_2023-03-27",
+  "rules_url": "https://www.sogaz.ru/upload/iblock/c2a/4tk1zkwowluk0wyuvjghhwqpwyadideu/170_Pravila-strakhovaniya-TS-GO-FR-GAP-ot-27.03.2023.pdf",
+  "rules_pdf_downloaded_at": "2026-12-16",
+  "rules_page_range": "раздел 4, печатные страницы 13–18"
+}
