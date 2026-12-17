@@ -11,14 +11,20 @@ import importlib
 import json
 import logging
 import pathlib
+import tempfile
+import threading
+import uuid
+from collections import OrderedDict
 from functools import lru_cache
 from typing import Any, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 import presentation
+import usage_limit
 from assemble import assemble
 from engine import evaluate
 from schema import Event, PolicyModel
@@ -43,8 +49,19 @@ def _optional(module: str, name: str):
 
 
 analyze = _optional("pipeline", "analyze")
+document_from_pdf = _optional("pipeline", "document_from_pdf")
+extract_document = _optional("extract", "extract_document")
 explain = _optional("explain", "explain")
 find_gaps = _optional("gaps", "find_gaps")
+
+MAX_UPLOADED_POLICIES = 32
+MAX_EXTRACT_CLAUSES = 60  # больше пунктов в нейросеть не отправляем: долго и дорого
+UPLOAD_NOTICE = (
+    "Пробный разбор. Мы прочитали пункты документа, но выбранные риски, сумму и франшизу "
+    "из PDF пока не извлекаем, поэтому ответы в «А если» могут быть «нет данных»."
+)
+_UPLOADED_POLICIES: OrderedDict[str, PolicyModel] = OrderedDict()
+_UPLOADED_LOCK = threading.Lock()
 
 app = FastAPI(title="Страховой разбор")
 
@@ -164,12 +181,16 @@ def index() -> FileResponse:
     return FileResponse(ROOT / "web" / "index.html")
 
 
-@app.get("/policy")
-def policy() -> dict[str, Any]:
-    model, meta = load_example()
+def _policy_payload(
+    model: PolicyModel,
+    meta: dict[str, str],
+    *,
+    policy_id: str | None = None,
+    file_name: str | None = None,
+) -> dict[str, Any]:
     selected = model.selected_events
     base = model.sum_insured_rub or 1_000_000
-    return {
+    payload: dict[str, Any] = {
         "files": meta,
         "insurer": model.insurer,
         "synthetic": model.synthetic,
@@ -192,17 +213,44 @@ def policy() -> dict[str, Any]:
         "explanation": _explanation(model),
         "gaps": _gaps(model),
     }
+    if policy_id is not None:
+        payload["policy_id"] = policy_id
+    if file_name is not None:
+        payload["file_name"] = file_name
+    return payload
+
+
+def _store_uploaded_policy(model: PolicyModel) -> str:
+    policy_id = uuid.uuid4().hex
+    with _UPLOADED_LOCK:
+        _UPLOADED_POLICIES[policy_id] = model
+        while len(_UPLOADED_POLICIES) > MAX_UPLOADED_POLICIES:
+            _UPLOADED_POLICIES.popitem(last=False)
+    return policy_id
+
+
+@app.get("/policy")
+def policy() -> dict[str, Any]:
+    model, meta = load_example()
+    return _policy_payload(model, meta)
 
 
 class ScenarioIn(BaseModel):
     event: Event
     facts: dict[str, bool] = Field(default_factory=dict)
     loss_rub: Optional[float] = Field(default=None, ge=0, le=1e12)
+    policy_id: Optional[str] = None
 
 
 @app.post("/scenario")
 def scenario(body: ScenarioIn) -> dict[str, Any]:
-    model, _ = load_example()
+    if body.policy_id is not None:
+        with _UPLOADED_LOCK:
+            model = _UPLOADED_POLICIES.get(body.policy_id)
+        if model is None:
+            raise HTTPException(status_code=404, detail="Загруженный полис не найден. Загрузите PDF ещё раз.")
+    else:
+        model, _ = load_example()
     try:
         result = evaluate(model, body.event, body.facts, body.loss_rub)
     except ValueError as exc:
@@ -232,14 +280,116 @@ def _has_text_layer(data: bytes) -> bool | None:
         with pymupdf.open(stream=data, filetype="pdf") as doc:
             return any(page.get_text().strip() for page in doc)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail="Не удалось открыть PDF: файл повреждён.") from exc
+        raise HTTPException(
+            status_code=400,
+            detail="Не удалось прочитать документ: файл повреждён.",
+        ) from exc
+
+
+def _analyze_pdf_bytes(data: bytes, file_name: str, request: Request) -> dict[str, Any]:
+    """Цепочка разбора PDF клиента: document_from_pdf -> extract -> assemble."""
+    if document_from_pdf is None or extract_document is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Не удалось прочитать документ: модуль разбора сейчас недоступен.",
+        )
+
+    tmp_path: pathlib.Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            tmp.write(data)
+            tmp_path = pathlib.Path(tmp.name)
+
+        safe_name = pathlib.Path(file_name or "policy.pdf").name
+        doc_id = pathlib.Path(safe_name).stem or "uploaded_policy"
+        try:
+            doc = document_from_pdf(tmp_path, doc_id, "policy")
+        except Exception as exc:
+            log.warning("document_from_pdf не сработал для %s: %s", safe_name, exc)
+            raise HTTPException(
+                status_code=422,
+                detail="Не удалось прочитать документ: ошибка разбора PDF.",
+            ) from exc
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+    clauses = doc.get("clauses") or []
+    if not clauses:
+        raise HTTPException(
+            status_code=422,
+            detail="Не удалось прочитать документ: в PDF не найден текст пунктов.",
+        )
+
+    # Для короткого полиса без выделенных разделов пробуем извлечь из всех пунктов.
+    if not doc.get("to_extract") and len(clauses) <= 25:
+        doc["to_extract"] = [str(c["clause_id"]) for c in clauses]
+    if not doc.get("to_extract"):
+        raise HTTPException(
+            status_code=422,
+            detail="Не удалось прочитать документ: не найдено пунктов о рисках и исключениях.",
+        )
+
+    if len(doc["to_extract"]) > MAX_EXTRACT_CLAUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Не удалось прочитать документ: слишком большой документ "
+                f"(нужно разобрать {len(doc['to_extract'])} пунктов, максимум {MAX_EXTRACT_CLAUSES}). "
+                "Загрузите сам полис, а не правила страхования целиком."
+            ),
+        )
+
+    # Лимит считаем здесь: файл уже проверен, дальше начнутся траты токенов GigaChat.
+    usage_limit.guard(request)
+
+    try:
+        # Кэш выключен: тексты чужих документов не должны оседать на диске сервера.
+        extract_document(doc, cache_dir=None)
+    except Exception as exc:
+        log.warning("extract_document не сработал для %s: %s", safe_name, exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Не удалось прочитать документ: сервис GigaChat сейчас недоступен.",
+        ) from exc
+
+    errors = doc.get("errors") or []
+    to_extract = doc.get("to_extract") or []
+    if doc.get("aborted") or (to_extract and len(errors) >= len(to_extract)):
+        raise HTTPException(
+            status_code=503,
+            detail="Не удалось прочитать документ: сервис GigaChat сейчас недоступен.",
+        )
+
+    try:
+        assembled = assemble([doc], insurer="Загруженный документ", synthetic=False)
+    except Exception as exc:
+        log.warning("assemble не сработал для %s: %s", safe_name, exc)
+        raise HTTPException(
+            status_code=422,
+            detail="Не удалось прочитать документ: не удалось собрать карточки полиса.",
+        ) from exc
+
+    model = assembled["policy"]
+    policy_id = _store_uploaded_policy(model)
+    meta = {
+        "policy_file": safe_name,
+        "rules_title": "Загруженный документ",
+        "rules_edition": "",
+    }
+    payload = _policy_payload(model, meta, policy_id=policy_id, file_name=safe_name)
+    payload["status"] = "ok"
+    payload["notice"] = UPLOAD_NOTICE
+    payload["unresolved_count"] = len(assembled.get("unresolved") or [])
+    payload["errors_count"] = len(errors)
+    return payload
 
 
 @app.post("/analyze")
-async def analyze_upload(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Принимает PDF. Разбор чужих документов ещё не подключён, и мы так и говорим.
+async def analyze_upload(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+    """Принимает PDF клиента и прогоняет цепочку: парсер -> извлечение -> сборка.
 
-    Файл никуда не сохраняется.
+    Файл на диске не хранится (временный файл удаляется сразу после чтения).
     """
     data = await file.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
@@ -247,5 +397,9 @@ async def analyze_upload(file: UploadFile = File(...)) -> dict[str, Any]:
     if not data.startswith(b"%PDF"):
         raise HTTPException(status_code=400, detail="Это не PDF.")
     if _has_text_layer(data) is False:
-        raise HTTPException(status_code=422, detail="В PDF нет текстового слоя (это скан). Нужен PDF с текстом.")
-    return {"status": "not_ready", "file_name": file.filename}
+        raise HTTPException(
+            status_code=422,
+            detail="Не удалось прочитать документ: в PDF нет текстового слоя (это скан). Нужен PDF с текстом.",
+        )
+    # Разбор идёт минуты: в отдельном потоке, чтобы сайт не вставал для остальных.
+    return await run_in_threadpool(_analyze_pdf_bytes, data, file.filename or "policy.pdf", request)
