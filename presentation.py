@@ -50,6 +50,21 @@ DOC_TITLES = {"policy": "Полис", "rules": "Правила", "addendum": "Д
 # Параметры полиса, которые клиент указал сам (см. user_terms.py): это не цитата из документа.
 USER_CLAUSE_ID = "user"
 
+_CLAUSE_REFERENCE = re.compile(
+    r"^\s*(?:(?:см\.|согласно|в соответствии с)\s*)?(?:п\.?|пп\.?|пункт\w*)\s*(\d+(?:\.\d+)*)(?:\s+правил\w*)?\s*[.;,]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def clause_reference(text: str | None) -> str | None:
+    """Номер пункта, если «условие» состоит только из ссылки на пункт («п. 4.1»), иначе None.
+
+    В листе полиса риски перечислены таблицей со ссылкой на пункт правил. Это указатель, а не условие.
+    """
+    match = _CLAUSE_REFERENCE.match(text or "")
+    return match.group(1) if match else None
+
+
 _DRIVER_CONDITIONS = {
     "driver_intoxicated": "был трезв",
     "driver_listed": "был допущен по полису",
@@ -145,7 +160,12 @@ def present(
     rules = {r.rule_id: r for r in model.rules}
     assumed = result.get("assumed_facts", [])
     caveats = result["caveat_rules"]
-    manual = {rid for rid in caveats if rid in rules and rules[rid].unparsed_condition}
+    # Ссылка на пункт, который есть в этом же документе, ничего не оставляет на ручную проверку:
+    # условия этого пункта движок учитывает сам.
+    have = {r.source.clause_id for r in model.rules}
+    manual = {rid for rid in caveats
+              if rid in rules and rules[rid].unparsed_condition
+              and clause_reference(rules[rid].unparsed_condition) not in have}
     # Пункты, которые есть в ответе только как «при условии», прячем под кнопку.
     quiet = {
         rid for rid in caveats
@@ -167,14 +187,14 @@ def present(
     steps = {(t.get("step"), t.get("result")) for t in result.get("trace", [])}
     if verdict == "covered":
         if manual:
-            badge, tone = "Покрывается, но проверьте сами", "warn"
+            badge, tone = "Покрывается, есть оговорка", "warn"
         elif loss is not None and payout is None:
             badge, tone = "Покрывается, сумму не считаем", "warn"
         else:
             badge, tone = "Покрывается", "ok"
         headline = f"{title}: случай входит в покрытие."
         if manual:
-            headline += " Есть условие, которое программа проверить не может."
+            headline += " Одно условие программа проверить не может, оно приведено ниже."
     elif verdict == "not_covered":
         badge, tone = "Не покрывается", "bad"
         if (1, "not_selected") in steps:
@@ -188,7 +208,12 @@ def present(
         if result["missing_facts"]:
             headline = f"{title}: ответьте на вопросы ниже."
         else:
-            headline = f"{title}: нужно проверить условие вручную."
+            refs = [clause_reference(rules[rid].unparsed_condition) for rid in manual]
+            if refs and all(refs):
+                headline = (f"{title}: риск в полисе назван, а условия покрытия описаны в правилах, "
+                            "которых в загруженном файле нет.")
+            else:
+                headline = f"{title}: ответ зависит от условия, которое программа проверить не может."
     else:
         badge, tone = "Нет данных", "unknown"
         if (1, "no_data") in steps:

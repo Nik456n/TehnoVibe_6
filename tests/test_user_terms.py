@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:  # тест можно запускать и бе�
 import app as server  # noqa: E402
 import explain  # noqa: E402
 import gaps  # noqa: E402
+import policy_terms_reader as reader  # noqa: E402
 import presentation  # noqa: E402
 import usage_limit  # noqa: E402
 from schema import Event, PolicyModel  # noqa: E402
@@ -289,7 +290,6 @@ def test_evicted_policy_drops_its_meta(monkeypatch):
 
 import json  # noqa: E402
 
-import policy_terms_reader as reader  # noqa: E402
 
 POLICY_PDF = ROOT / "data" / "synthetic" / "client_policy.pdf"
 ALL_EVENTS = [e.value for e in Event]
@@ -472,4 +472,103 @@ def test_leaving_the_extra_risks_unticked_keeps_the_citation_from_the_policy(mon
     assert after["terms_confirmed"] is True and after["terms_by_user"] is False
     assert after["terms_prefill"]["events"] == ["road_accident"]
     assert after["terms_cites"]["risks"]["quote"].startswith("R1") and after["terms_cites"]["risks_extra"] == []
+
+
+# ---------- лист полиса отсылает к пунктам правил ----------
+
+ALL_FIVE = ["road_accident", "theft", "fire", "natural", "third_party"]
+ALL_RISKS_FOUND = {
+    "risks": [{"events": [e], "clause_id": "3", "quote": q} for e, q in (
+        ("road_accident", "ДТП"), ("theft", "Угон"), ("fire", "Пожар"),
+        ("natural", "Стихийные бедствия"), ("third_party", "Действия третьих лиц"))],
+    "sum_insured": [{"amount_rub": 2500000, "clause_id": "1", "quote": "Страховая сумма 2 500 000 ₽"}],
+    "deductibles": [{"kind": "unconditional", "amount_rub": 30000, "percent_of_sum": 0, "events": ALL_FIVE,
+                     "clause_id": "6", "quote": "применяется безусловная франшиза 30 000 ₽"}],
+    "deductible_absent": [],
+}
+_TABLE_ROWS = (("road_accident", "ДТП п. 4.1", "п. 4.1"), ("theft", "Угон п. 4.2", "п. 4.2"),
+               ("fire", "Пожар п. 4.3", "п. 4.3"), ("natural", "Стихийные бедствия п. 4.4", "п. 4.4"),
+               ("third_party", "Действия третьих лиц п. 4.5", "п. 4.5"))
+
+
+def _sheet_rules():
+    """Так модель читает таблицу рисков листа полиса: «Пункт правил» превращается в нераспознанное условие."""
+    return {"rules": [{"kind": "coverage", "events": [event], "when": [], "unparsed_condition": ref, "quote": quote}
+                      for event, quote, ref in _TABLE_ROWS]}
+
+
+def _upload(monkeypatch, pdf_path, drafts):
+    def fake_extract(doc, **kwargs):
+        doc["rule_drafts"] = drafts
+        doc["errors"] = []
+        doc["aborted"] = False
+        return doc
+
+    monkeypatch.setattr(server, "extract_document", fake_extract)
+    monkeypatch.setattr(server, "read_policy_terms", lambda doc: reader.read_policy_terms(
+        doc, _Reply(ALL_RISKS_FOUND), retry_delay=0, sleep_fn=lambda _: None))
+    response = client.post("/analyze", files={"file": ("polis.pdf", pdf_path.read_bytes(), "application/pdf")})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_clause_reference_is_recognised_only_when_the_condition_is_just_a_pointer():
+    pointers = {"п. 4.1": "4.1", "п.4.1": "4.1", "пункт 4.1": "4.1", "см. п. 4.1": "4.1",
+                "согласно п. 4.1": "4.1", "п. 4.1 правил": "4.1", "П. 12": "12"}
+    for text, number in pointers.items():
+        assert presentation.clause_reference(text) == number, text
+    for text in ("если водитель трезв", "п. 4.1, при наличии справки", "", None):
+        assert presentation.clause_reference(text) is None, text
+
+
+def test_policy_sheet_alone_says_the_rules_are_missing_instead_of_asking_to_check_by_hand(monkeypatch):
+    data = _upload(monkeypatch, ROOT / "data" / "synthetic" / "client_policy.pdf", {"3": _sheet_rules()})
+    answer = _scenario(data["policy_id"], "road_accident", DRIVER_OK, 80_000)
+    assert answer["verdict"] == "depends"
+    assert "правилах, которых в загруженном файле нет" in answer["headline"]
+    assert "вручную" not in answer["headline"]
+    assert answer["check_yourself"] and answer["check_yourself"][0]["clause_id"] == "3"
+    model = server._UPLOADED_POLICIES[data["policy_id"]]
+    block = explain.explain(model)["events"]["road_accident"]
+    assert "условия покрытия там описаны в п. 4.1 правил" in block["when_covered"][0]["text"]
+    assert "Проверьте вручную" not in block["check_yourself"][0]["text"]
+    assert "загрузите PDF вместе с правилами" in block["check_yourself"][0]["text"]
+
+
+def test_policy_with_rules_in_one_pdf_answers_from_the_rules_and_does_not_ask_to_check_the_pointer(monkeypatch):
+    pymupdf = pytest.importorskip("pymupdf")
+    import tempfile
+
+    merged = pymupdf.open(str(ROOT / "data" / "synthetic" / "client_policy.pdf"))
+    merged.insert_pdf(pymupdf.open(str(ROOT / "data" / "synthetic" / "rules.pdf")))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "polis_s_pravilami.pdf"
+        merged.save(str(path))
+        drafts = {
+            "3": _sheet_rules(),
+            "4.1": {"rules": [{"kind": "coverage", "events": ["road_accident"], "when": [], "unparsed_condition": "",
+                               "quote": "в результате дорожно-транспортного происшествия"}]},
+            "4.3": {"rules": [{"kind": "coverage", "events": ["fire"], "unparsed_condition": "",
+                               "when": [{"fact": "authority_certificate", "equals": True}],
+                               "quote": "при подтверждении события компетентным органом"}]},
+            "5.2": {"rules": [{"kind": "exclusion", "events": ALL_FIVE, "unparsed_condition": "",
+                               "when": [{"fact": "driver_intoxicated", "equals": True}],
+                               "quote": "управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения"}]},
+        }
+        data = _upload(monkeypatch, path, drafts)
+    pid = data["policy_id"]
+    ok = _scenario(pid, "road_accident", DRIVER_OK, 80_000)
+    assert ok["verdict"] == "covered" and ok["payout_rub"] == 50_000 and ok["check_yourself"] == []
+    drunk = _scenario(pid, "road_accident", {**DRIVER_OK, "driver_intoxicated": True}, 80_000)
+    assert drunk["verdict"] == "not_covered"
+    fire = _scenario(pid, "fire", {}, 80_000)
+    assert fire["verdict"] == "depends" and fire["questions"] and fire["check_yourself"] == []
+    assert "которых в загруженном файле нет" not in fire["headline"]
+
+
+def test_check_yourself_wording_is_a_gentle_pointer_not_a_demand():
+    sections = dict(server.SECTIONS)
+    assert sections["check_yourself"] == "Если сомневаетесь, сверьте с текстом"
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "Проверьте сами" not in html and "Если сомневаетесь, сверьте с текстом" in html
 
