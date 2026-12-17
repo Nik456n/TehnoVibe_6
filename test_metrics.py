@@ -39,11 +39,11 @@ def test_evaluate_scenarios_accuracy_and_mismatches(tmp_path):
 QUOTES = {r.source.clause_id: r.source.quote for r in MOCK_MODEL.rules}
 
 
-def _gold_csv(path, rows):
+def _gold_csv(path, rows, doc_id="mock_rules"):
     header = "doc_id;clause_id;page;kind;events;fact;equals;quote;annotator;comment"
     lines = [header]
     for clause_id, kind, quote in rows:
-        lines.append(f'mock_rules;{clause_id};7;{kind};;;;"{quote}";a;')
+        lines.append(f'{doc_id};{clause_id};7;{kind};;;;"{quote}";a;')
     path.write_text("\n".join(lines), encoding="utf-8-sig")
 
 
@@ -243,3 +243,81 @@ def test_metrics_cli_prints_both_metrics_and_mismatches(tmp_path):
     assert "Исключения: precision=" in out
     assert "Расхождения:" in out
     assert "п. 5.9" in out
+
+
+def _rules_only_card() -> PolicyModel:
+    """Карточка в том виде, в каком её делает extract.py: правила есть, параметров полиса нет."""
+    return MOCK_MODEL.model_copy(update={
+        "selected_events": None, "selected_events_source": None,
+        "sum_insured_rub": None, "deductibles": [], "payout_blocked": True,
+    })
+
+
+def _terms_folder(root: pathlib.Path, doc_id: str) -> None:
+    folder = root / doc_id
+    folder.mkdir(parents=True)
+    for name in ("policy_clauses.json", "policy_terms.json", "meta.json"):
+        (folder / name).write_bytes((HERE / "demo_data" / "tinkoff_2024-07-15" / name).read_bytes())
+
+
+def test_client_terms_turn_no_data_into_real_scenario_verdicts(tmp_path):
+    card = _rules_only_card()
+    _terms_folder(tmp_path / "demo", "mock_rules")
+    scenarios = tmp_path / "scenarios.csv"
+    scenarios.write_text(
+        "case_id;doc_id;event;facts;expected_verdict;clause_id;comment\n"
+        "A-1;mock_rules;road_accident;driver_listed=да, driver_intoxicated=да, driver_has_license=да;not_covered;4.2.4;ok\n"
+        "A-2;mock_rules;road_accident;driver_listed=да, driver_intoxicated=нет, driver_has_license=да;covered;3.1;ok\n",
+        encoding="utf-8-sig",
+    )
+
+    # без параметров полиса движок честно говорит «нет данных»: сценарии не совпадают
+    assert metrics.evaluate_scenarios(card, scenarios, doc_id="mock_rules")["matched"] == 0
+
+    with_terms = metrics.apply_client_terms(card, tmp_path / "demo" / "mock_rules")
+    assert with_terms is not None
+    assert len(with_terms.selected_events) == 5 and with_terms.sum_insured_rub == 2_500_000
+    assert [d.amount_rub for d in with_terms.deductibles] == [30_000] and not with_terms.payout_blocked
+    assert len(with_terms.rules) == len(card.rules)  # правила остались теми, что извлекла нейросеть
+    assert metrics.evaluate_scenarios(with_terms, scenarios, doc_id="mock_rules")["matched"] == 2
+
+
+def test_apply_client_terms_without_folder_returns_none(tmp_path):
+    assert metrics.apply_client_terms(_rules_only_card(), tmp_path / "нет_такой_папки") is None
+
+
+def test_directory_mode_with_terms_dir_counts_scenarios_and_warns_when_terms_missing(tmp_path, capsys):
+    cards = tmp_path / "cards"
+    cards.mkdir()
+    (cards / "mock_rules.json").write_text(_rules_only_card().model_dump_json(), encoding="utf-8")
+    (cards / "other_doc.json").write_text(_rules_only_card().model_dump_json(), encoding="utf-8")
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    for doc in ("mock_rules", "other_doc"):
+        _gold_csv(gold / f"{doc}.csv", [(cid, "запрет", QUOTES[cid]) for cid in ("4.2.3", "4.2.4")], doc_id=doc)
+    sources = tmp_path / "sources.csv"
+    sources.write_text(
+        "doc_id;insurer;url;edition;downloaded_at;role\n"
+        "mock_rules;Учебный;u;2026-01-01;2026-12-17;test\n"
+        "other_doc;Другой;u;2026-01-01;2026-12-17;test\n",
+        encoding="utf-8-sig",
+    )
+    scenarios = tmp_path / "scenarios.csv"
+    scenarios.write_text(
+        "case_id;doc_id;event;facts;expected_verdict;clause_id;comment\n"
+        "A-1;mock_rules;road_accident;driver_listed=да, driver_intoxicated=да, driver_has_license=да;not_covered;4.2.4;ok\n"
+        "B-1;other_doc;road_accident;driver_listed=да, driver_intoxicated=да, driver_has_license=да;not_covered;4.2.4;ok\n",
+        encoding="utf-8-sig",
+    )
+    _terms_folder(tmp_path / "demo", "mock_rules")  # для other_doc параметров нет
+
+    code = metrics.main([
+        "--policy-dir", str(cards), "--gold", str(gold), "--scenarios", str(scenarios),
+        "--sources", str(sources), "--terms-dir", str(tmp_path / "demo"),
+    ])
+    out = capsys.readouterr().out
+    assert code == 0
+    rows = {line.split()[0]: line.split()[-1] for line in out.splitlines() if line.startswith(("mock_rules ", "other_doc "))}
+    assert rows == {"mock_rules": "1/1", "other_doc": "0/1"}  # у other_doc параметров нет: «нет данных»
+    assert "сценарии 1/2 (50%)" in out
+    assert "Нет параметров учебного полиса" in out and out.rstrip().endswith("other_doc")
