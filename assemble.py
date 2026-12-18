@@ -435,6 +435,88 @@ def _build_other_note(
         return None
 
 
+# ---- Область продукта: КАСКО. Исключения других рисков и «шапки» списков правилами не считаем ----
+
+_CASCO_RISK_WORDS = ("ущерб", "хищен", "угон", "каско", "гибел", "тотал")
+_OTHER_RISK_WORDS = (
+    "гражданск", "ответственност", "несчастн", "gap", "гэп", "техническ", "помощ",
+    "жизн", "здоров", "юридическ", "дсаго",
+)
+_RISK_PHRASE_RE = re.compile(r"\b(?:по|в\s+рамках)\s+риск(?:у|ам|а|ов)\b([^.:;]{0,200})", re.IGNORECASE)
+_QUOTED_NAME_RE = re.compile(r"[«\"“„]([^«»\"“”„]{2,80})[»\"”“]")
+_NUMERIC_CLAUSE_RE = re.compile(r"\d+(?:\.\d+)+")
+
+
+def _own_risk_scope(text: Any) -> bool | None:
+    """Про какие риски сказано в начале пункта: True — есть риск КАСКО, False — только другие, None — не сказано."""
+    head = " ".join(str(text or "").split())[:300]
+    match = _RISK_PHRASE_RE.search(head)
+    if match is None:
+        return None
+    names = [name.lower() for name in _QUOTED_NAME_RE.findall(match.group(1))]
+    if not names:
+        return None
+    # «Гражданская ответственность за ущерб третьим лицам» — это другой риск, хотя слово «ущерб» в названии есть
+    other = [any(word in name for word in _OTHER_RISK_WORDS) for name in names]
+    casco = [not is_other and any(word in name for word in _CASCO_RISK_WORDS) for name, is_other in zip(names, other)]
+    if any(casco):
+        return True
+    if all(other):
+        return False
+    return None
+
+
+def _clause_ancestors(clause_id: str, parent_of: dict[str, str | None], known_ids: set[str]) -> list[str]:
+    """Родители пункта от ближнего к дальнему. Для номеров вида 4.7.1 иерархию задаёт сам номер."""
+    if _NUMERIC_CLAUSE_RE.fullmatch(clause_id):
+        parts = clause_id.split(".")
+        return [prefix for i in range(len(parts) - 1, 0, -1) if (prefix := ".".join(parts[:i])) in known_ids]
+    chain: list[str] = []
+    seen = {clause_id}
+    current = parent_of.get(clause_id)
+    while current and current not in seen:
+        chain.append(current)
+        seen.add(current)
+        current = parent_of.get(current)
+    return chain
+
+
+def _hierarchy(clauses: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
+    by_id = {str(c["clause_id"]): c for c in clauses}
+    parent_of = {
+        cid: (str(c["parent_id"]) if c.get("parent_id") not in (None, "") else None) for cid, c in by_id.items()
+    }
+    known = set(by_id)
+    return by_id, {cid: _clause_ancestors(cid, parent_of, known) for cid in by_id}
+
+
+def _out_of_scope_clause_ids(by_id: dict[str, dict[str, Any]], ancestors: dict[str, list[str]]) -> set[str]:
+    """Пункты, которые относятся только к рискам вне КАСКО (гражданская ответственность, несчастный случай, GAP)."""
+    own = {cid: _own_risk_scope(clause.get("text")) for cid, clause in by_id.items()}
+    out: set[str] = set()
+    for cid in by_id:
+        state = own[cid]
+        if state is None:
+            state = next((own[a] for a in ancestors[cid] if own[a] is not None), None)
+        if state is False:
+            out.add(cid)
+    return out
+
+
+def _stem_header_ids(
+    by_id: dict[str, dict[str, Any]],
+    ancestors: dict[str, list[str]],
+    exclusion_clause_ids: set[str],
+) -> set[str]:
+    """Пункты-«шапки» списка («…не являются страховыми случаями:»), у которых исключения вынесены в подпункты."""
+    headers: set[str] = set()
+    for cid in exclusion_clause_ids:
+        for ancestor in ancestors.get(cid, []):
+            if str(by_id[ancestor].get("text") or "").rstrip().endswith(":"):
+                headers.add(ancestor)
+    return headers
+
+
 def assemble(
     documents: list[dict[str, Any]],
     *,
@@ -459,6 +541,7 @@ def assemble(
     )
 
     unresolved: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []  # не вошло в модель сознательно: вне КАСКО или «шапка» списка
     all_rules: list[Rule] = []
     other_notes: list[OtherNote] = []
     used_rule_ids: set[str] = set()
@@ -494,8 +577,24 @@ def assemble(
         pending_carve_backs: list[tuple[dict[str, Any], dict[str, Any]]] = []
         rejected_clauses: set[str] = set()
 
+        scope_out: set[str] = set()
+        stem_headers: set[str] = set()
+        if doc_role == "rules":
+            by_id, ancestors = _hierarchy(clauses)
+            scope_out = _out_of_scope_clause_ids(by_id, ancestors)
+            stem_headers = _stem_header_ids(by_id, ancestors, {
+                cid for cid, d in draft_pairs
+                if cid not in scope_out and isinstance(d, dict) and d.get("kind") == "exclusion"
+            })
+
         # 1. Сначала собираем coverage и exclusion, чтобы carve_back мог привязаться независимо от порядка.
         for cid, draft in draft_pairs:
+            if cid in scope_out:
+                skipped.append({
+                    "doc_id": doc_id, "clause_id": cid, "reason": "out_of_scope_risk",
+                    "kind": draft.get("kind") if isinstance(draft, dict) else None,
+                })
+                continue
             clause = clauses_by_id.get(cid)
             if clause is None:
                 unresolved.append(_make_unresolved(
@@ -613,6 +712,24 @@ def assemble(
             doc_rules_by_clause.setdefault(cid, []).append(rule)
             if doc_role == "rules":
                 rules_doc_by_clause.setdefault(cid, []).append(rule)
+
+        # 2а. «Шапку» списка, исключения которой вынесены в подпункты, в правила не берём:
+        # её содержание уже есть в подпунктах. Если к шапке привязана оговорка, оставляем.
+        if stem_headers:
+            cancelled = {r.cancels for r in all_rules if r.cancels}
+            for header_id in sorted(stem_headers):
+                for rule in list(doc_exclusions_by_clause.get(header_id, [])):
+                    if rule.rule_id in cancelled:
+                        continue
+                    all_rules.remove(rule)
+                    doc_exclusions_by_clause[header_id].remove(rule)
+                    doc_rules_by_clause[header_id].remove(rule)
+                    if rule in rules_doc_by_clause.get(header_id, []):
+                        rules_doc_by_clause[header_id].remove(rule)
+                    skipped.append({
+                        "doc_id": doc_id, "clause_id": header_id, "reason": "stem_header",
+                        "kind": "exclusion", "rule_id": rule.rule_id,
+                    })
 
         # 3. Замена пунктов правил пунктами полиса/допсоглашения только по явной ссылке.
         if doc_role in ("policy", "addendum"):
@@ -789,4 +906,5 @@ def assemble(
         "policy": policy_model,
         "unresolved": unresolved,
         "other_notes": other_notes,
+        "skipped": skipped,
     }
