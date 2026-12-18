@@ -81,6 +81,64 @@
   .stack>*+*{margin-top:18px}
   .note{background:var(--blue-bg);color:var(--blue);border-radius:12px;padding:12px 16px}
   .error{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px 16px;margin-top:14px}
+  .terms-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:10px 0}
+  .check{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  .check input{width:20px;height:20px;margin:0;accent-color:var(--green)}
+  .check:has(input:checked){border-color:var(--green);background:var(--green-soft)}
+  .plain-input{font:inherit;font-size:18px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;min-width:0}
+  .plain-input[type=text]{width:12em;max-width:100%}
+  .garage-hero{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.15fr);gap:clamp(20px,4vw,54px);align-items:center;margin:clamp(8px,3vw,40px) auto}
+  .garage-copy{padding:clamp(19px,3vw,40px);box-shadow:0 16px 52px #1433250a}
+  .garage-copy h1{font-size:clamp(31px,4vw,59px);letter-spacing:-.065em;line-height:1.03;max-width:12ch}
+  .garage-copy > p{margin:18px 0;max-width:35ch;font-size:17px}
+  .garage-copy .primary{background:#107f27;border-color:#107f27;color:#fff}
+  .garage{min-width:0;margin:0;overflow:hidden;border-radius:28px;background:#0b181d;color:#f5fff7;
+          border:1px solid #27444a;box-shadow:0 24px 56px #102e343d}
+  .garage-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 22px 0}
+  .garage-top h2{font-size:19px;margin:0;letter-spacing:-.025em}
+  .garage-top p{color:#b5cbc9;font-size:13px;margin:3px 0 0}
+  .garage button{min-height:36px;color:#f3fff5;background:#162c31;border-color:#3c5a5d;padding:5px 12px}
+  .garage button:hover{background:#24474a}
+  .garage-top > div:last-child{display:flex;gap:7px}
+  .garage button:focus-visible,.garage canvas:focus-visible{outline:2px solid #a6ffb6;outline-offset:3px}
+  .garage-stage{position:relative;isolation:isolate;overflow:hidden;height:clamp(235px,30vw,390px);margin:5px 0;
+                background:radial-gradient(ellipse at 50% 58%,#2d7067 0%,#1b4247 34%,#0b181d 76%)}
+  .garage-stage::before,.garage-stage::after{content:"";position:absolute;pointer-events:none}
+  .garage-stage::before{inset:8% 4% 41%;transform:skewX(-31deg);opacity:.6;
+                        background:linear-gradient(90deg,transparent 5%,#a6fce200 22%,#a6fce242 22.3%,#a6fce215 24%,transparent 39%,transparent 63%,#a6fce23b 63.5%,transparent 79%);
+                        mask-image:linear-gradient(transparent,#000 36%,transparent)}
+  .garage-stage::after{z-index:-1;width:92%;height:31%;left:4%;top:53%;border-radius:50%;border:1px solid #a2e4dd37;
+                        background:radial-gradient(ellipse,#81d9cc3b,#10303877 58%,#578e8c61);
+                        box-shadow:0 13px 28px #040c10a8,inset 0 0 22px #071e25}
+  .garage-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:pan-y}
+  .garage-stage canvas:focus-visible{outline-offset:-3px}
+  .garage-stage .garage-model{pointer-events:none}
+  .garage-stage canvas:active{cursor:grabbing}
+  .garage-points{position:absolute;inset:0;pointer-events:none}
+  .garage .garage-point{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;
+                width:34px;height:34px;min-height:34px;padding:0;pointer-events:auto;border-radius:50%;font-size:14px;
+                border:1px solid #cff9ef;background:#112f35;color:#f0fffc;box-shadow:0 0 0 4px #b2fbeb32,0 5px 13px #011b21aa}
+  .garage .garage-point[aria-pressed="true"]{background:#b5f8dc;color:#10251a;border-color:#eefff6;z-index:1}
+  .garage-bottom{background:#10232a;border-top:1px solid #2c4d51;padding:17px 22px 20px}
+  .garage-options{display:flex;flex-wrap:wrap;gap:8px}
+  .garage-options button[aria-pressed="true"]{background:#a6ffb6;color:#10251a;border-color:#a6ffb6}
+  .garage-detail{min-height:52px;margin:13px 0 5px;color:#d1e9d8}
+  .garage .garage-open{background:#107f27;border-color:#369b4b;padding:8px 14px}
+  .garage-answer{display:grid;gap:10px;margin-top:15px}
+  .garage-answer section{background:#f3fff6;color:#173328;border-radius:12px;padding:13px}
+  .garage-verdict{color:#107327;font-weight:700;margin:4px 0}
+  dialog.choose{border:0;border-radius:24px;padding:26px;width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;color:var(--text);box-shadow:0 24px 70px #0008}
+  dialog.choose::backdrop{background:#04141acc}
+  dialog.choose h2{margin:0 0 6px;font-size:24px}
+  .choose-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+  .choose-option{display:flex;flex-direction:column;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .choose-option .badge{align-self:flex-start}
+  .choose-option h3{margin:0;font-size:18px}
+  .choose-option p{margin:0}
+  .choose-option .row{margin-top:auto;padding-top:6px}
+  @media(max-width:640px){.choose-grid{grid-template-columns:minmax(0,1fr)}dialog.choose{padding:18px}}
+  @media(max-width:900px){.garage-hero{grid-template-columns:minmax(0,1fr);max-width:680px}.garage-stage{height:clamp(225px,58vw,370px)}}
+  @media(max-width:440px){.garage-top,.garage-bottom{padding-left:14px;padding-right:14px}.garage-stage{height:225px}.garage-hero{gap:18px}}
 </style>
 </head>
 <body>
@@ -100,7 +158,8 @@
 "use strict";
 const app = document.getElementById("app");
 const state = {policy: null, tab: "whatif", event: "road_accident", facts: {}, loss: null,
-               answer: null, showMore: false, showAssumed: false, ask: false};
+               answer: null, showMore: false, showAssumed: false, ask: false, terms: null,
+               wantEvent: null, eventNote: null};
 
 /* Все тексты из документов вставляются только как текст, не как HTML. */
 function el(tag, attrs, ...children){
@@ -117,7 +176,8 @@ function el(tag, attrs, ...children){
   return node;
 }
 const button = (text, onclick, cls, extra) => el("button", {type: "button", class: cls, onclick, ...extra}, text);
-const screen = (...nodes) => { app.replaceChildren(...nodes); window.scrollTo(0, 0); };
+const disposeGarage = () => app.querySelector(".garage-stage")?.dispose();
+const screen = (...nodes) => { disposeGarage(); app.replaceChildren(...nodes); window.scrollTo(0, 0); };
 
 function setDemo(on){
   document.getElementById("mode").hidden = !on;
@@ -137,6 +197,59 @@ async function api(url, options){
 const postJson = (url, data) =>
   api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
 
+/* Какое событие показать первым: то, что человек выбрал на автомобиле, если оно есть в его полисе. */
+function startEvent(events, onlySelected){
+  const wanted = state.wantEvent;
+  state.wantEvent = null;
+  state.eventNote = null;
+  const fits = e => onlySelected ? e.selected : e.selected !== false;
+  const chosen = events.find(e => e.code === wanted && fits(e));
+  const first = events.find(fits);
+  if (wanted && !chosen){
+    const asked = events.find(e => e.code === wanted);
+    state.eventNote = `Риск «${asked ? asked.title : wanted}» не отмечен в вашем полисе.` +
+                      (first ? ` Показываем «${first.title}».` : "");
+  }
+  return (chosen || first)?.code || "road_accident";
+}
+const wantedTitle = () => garageScenarios.find(s => s.code === state.wantEvent)?.label;
+
+/* Окно выбора: по какому документу разбирать событие, выбранное на автомобиле. */
+function chooseSource(scenario){
+  const dialog = el("dialog", {class: "choose", "aria-labelledby": "choose-title"});
+  const close = () => dialog.close();
+  const input = el("input", {type: "file", accept: "application/pdf", hidden: true,
+    onchange: e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      state.wantEvent = scenario.code;
+      close();
+      send(file, "policy");
+    }});
+  dialog.append(
+    el("h2", {id: "choose-title"}, `Проверить «${scenario.label}» по полису`),
+    el("p", {class: "muted"}, "Выберите, по какому документу разбирать. Покажем именно это событие."),
+    el("div", {class: "choose-grid"},
+      el("section", {class: "choose-option"},
+        el("span", {class: "badge info"}, "Вымышленный полис"),
+        el("h3", {}, "Учебный пример"),
+        el("p", {}, "Полис и правила придуманы для показа. Это не ваш договор и не юридическая консультация. Результат готов сразу."),
+        el("div", {class: "row"}, button("Открыть учебный пример", async () => {
+          close();
+          await openExample(scenario.code, true);
+        }, "primary"))),
+      el("section", {class: "choose-option"},
+        el("span", {class: "badge ok"}, "Ваш договор"),
+        el("h3", {}, "Свой PDF"),
+        el("p", {}, "Разберём ваш полис КАСКО. Нужен PDF с текстом, не скан. Файл не сохраняется на сервере, но текст пунктов отправляется нейросети GigaChat. Паспортные и другие личные данные лучше убрать заранее."),
+        el("div", {class: "row"}, button("Выбрать PDF", () => input.click(), "blue"), input))),
+    el("div", {class: "row"}, button("Отмена", close, "link")));
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("click", e => { if (e.target === dialog) close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 /* ---------- загрузка ---------- */
 function uploadScreen(kind, error){
   setDemo(false);
@@ -150,16 +263,501 @@ function uploadScreen(kind, error){
                      e.dataTransfer.files[0] && send(e.dataTransfer.files[0], kind); }},
     el("div", {}, el("strong", {}, "Перетащите PDF сюда"), el("div", {class: "muted"}, "Подойдёт PDF с текстовым слоем.")),
     button("Выбрать PDF", () => input.click()), input);
-  screen(el("section", {class: "card narrow"},
-    el("h1", {}, isRules ? "Загрузите правила КАСКО" : "Загрузите полис КАСКО"),
-    el("p", {class: "muted"}, isRules ? "Выберите PDF с редакцией правил, указанной в договоре."
-                                      : "Разберём условия и покажем, на каких пунктах основан ответ."),
-    drop,
-    error && el("div", {class: "error", role: "alert"}, error),
-    el("div", {class: "row"},
+  const offline = location.protocol === "file:";
+  const upload = el("section", {class: isRules ? "card narrow" : "card garage-copy"},
+    el("h1", {}, isRules ? "Загрузите правила КАСКО" : "Разберитесь в своём КАСКО"),
+    el("p", {class:"muted"}, isRules ? "Выберите PDF с редакцией правил, указанной в договоре."
+      : "Узнайте, за что заплатит страховая, и проверьте ответ по пунктам полиса."),
+    offline ? el("p", {class:"muted"}, "Локальное демо на учебном полисе. Выберите событие на автомобиле и проверьте результат.")
+            : [!isRules && wantedTitle() && el("p", {class:"note", role:"status"}, `После разбора покажем событие «${wantedTitle()}».`),
+               drop,
+               !isRules && el("p", {class:"muted"}, "Файл не сохраняется на сервере, но текст пунктов отправляется нейросети GigaChat. Паспортные и другие личные данные лучше убрать заранее.")],
+    error && el("div", {class:"error", role:"alert"}, error),
+    !offline && el("div", {class:"row"},
       isRules ? button("Отмена", () => state.policy ? documentsScreen() : uploadScreen("policy"))
-              : button("Открыть учебный пример", openExample, "primary"))));
+              : button("Открыть учебный пример", () => openExample(), "primary")));
+  screen(isRules ? upload : el("div", {class:"garage-hero"}, upload, makeGarage()));
 }
+
+/* Project a small procedural car mesh onto Canvas, with ordinary buttons over the scene. */
+const garageScenarios = [
+  {code:"road_accident", label:"ДТП", point:[2.12,.67,.6], prompt:"Бампер повреждён в ДТП. Что изменится, если водитель не вписан в полис?"},
+  {code:"theft", label:"Угон", point:[.10,1.15,-.69], prompt:"Машину угнали, а ключи остались внутри. Какие обстоятельства повлияют на ответ?"},
+  {code:"natural", label:"Стихия", point:[-.55,1.46,.07], prompt:"Град повредил крышу. Посмотрите, что покрывает учебный полис."},
+  {code:"third_party", label:"Третьи лица", point:[-.52,.86,.94], prompt:"На двери появилась царапина. Что нужно подтвердить для выплаты?"},
+  {code:"fire", label:"Пожар", point:[1.39,1.02,-.62], prompt:"Под капотом начался пожар. Проверьте, входит ли он в покрытие."}
+];
+
+function garageMesh(){
+  const faces = [];
+  const paint = [38,148,122], trim = [22,34,39];
+  const glass = [37,63,76], rubber = [23,29,34], alloy = [169,188,193];
+  const frontLight = [177,238,255], tailLight = [255,74,92];
+  const axles = [-1.46,1.42], hubY = .38, archRadius = .425;
+  const add = (points, color, normal, finish=.4, smooth=null) => faces.push({points,color,normal,finish,smooth});
+  // Station format: length, shoulder height, shoulder half-width, crest height, crest half-width.
+  const body = [
+    [-2.18,.65,.76,.69,.68],[-2.11,.72,.86,.765,.74],[-1.95,.79,.914,.815,.79],
+    [-1.72,.82,.948,.855,.81],[-1.49,.855,.946,.895,.79],
+    [-1.26,.87,.923,1.205,.61],[-1.05,.878,.894,1.386,.544],
+    [-.87,.882,.881,1.444,.531],[-.51,.884,.871,1.469,.542],
+    [-.36,.886,.867,1.475,.55],[-.265,.883,.867,1.475,.551],
+    [.09,.875,.879,1.469,.562],[.303,.863,.893,1.443,.566],
+    [.46,.852,.906,1.349,.598],[.78,.848,.932,1.034,.727],
+    [.945,.835,.945,.889,.79],[1.27,.82,.961,.857,.81],
+    [1.56,.798,.960,.824,.81],[1.83,.749,.933,.787,.79],
+    [2.025,.692,.869,.741,.74],[2.145,.625,.779,.685,.675],[2.18,.562,.714,.622,.632]
+  ];
+  const wheelX = axles.flatMap(axle => Array.from({length:37},(_,i)=>
+    axle-archRadius*Math.cos(Math.PI*i/36)));
+  const archEdges = axles.flatMap(x=>[-.046,-.028,-.012,.012,.028,.046].map(offset=>
+    x+Math.sign(offset)*(archRadius+Math.abs(offset))));
+  const bodyX = body.flatMap(([x],i)=>i===body.length-1 ? [x] : [x,(x+body[i+1][0])/2]);
+  const stations = [...new Set([...bodyX,...wheelX,...archEdges])].sort((a,b)=>a-b);
+  const baseline = .241;
+  const mix = (a,b,t) => a+(b-a)*t;
+  const p = (x,y,z,side) => [x,y,z*side];
+
+  // Use monotone cubic interpolation so the hood and roof do not kink or overshoot at a station.
+  const slopes = body.map((point,i)=>point.slice(1).map((value,j)=>{
+    const previous=body[i-1], next=body[i+1], k=j+1;
+    const before=previous ? (value-previous[k])/(point[0]-previous[0]) : null;
+    const after=next ? (next[k]-value)/(next[0]-point[0]) : null;
+    if(before===null||after===null) return before??after;
+    return before*after>0 ? 2*before*after/(before+after) : 0;
+  }));
+
+  function profile(x){
+    const right=Math.max(1,body.findIndex(point=>point[0]>=x));
+    const a=body[right-1], b=body[right];
+    const span=b[0]-a[0], t=(x-a[0])/span;
+    const [y,w,crest,top]=a.slice(1).map((value,j)=>{
+      const t2=t*t, t3=t2*t;
+      return (2*t3-3*t2+1)*value+(-2*t3+3*t2)*b[j+1]
+        +(t3-2*t2+t)*span*slopes[right-1][j]+(t3-t2)*span*slopes[right][j];
+    });
+    const dx=Math.min(...axles.map(axle=>Math.abs(axle-x)));
+    const blend=Math.max(0,Math.min(1,(archRadius+.046-dx)/.046));
+    const bottom=mix(baseline,hubY,blend*blend*(3-2*blend))
+      +Math.sqrt(Math.max(0,archRadius**2-dx**2));
+    const outer = w + .015;
+    return [
+      [x,crest+.013,0], [x,crest,top],
+      [x,y,w], [x,mix(bottom,y,.77),outer],
+      [x,mix(bottom,y,.25),outer-.024], [x,bottom,outer-.047]
+    ];
+  }
+
+  // Each window is bounded by the same vertices as its frame; it has no surface underneath.
+  function panel(a,b,j,left,right,side,color,finish,normal){
+    const cross = (row,t) => row[j].map((value,k)=>mix(value,row[j+1][k],t));
+    add([cross(a,left),cross(b,left),cross(b,right),cross(a,right)].map(v=>p(...v,side)),
+        color,normal,finish,"body");
+  }
+
+  const rows=stations.map(profile);
+  for (const side of [-1,1]){
+    const sideways=[0,0,side];
+    for(let i=1;i<rows.length;i++){
+      const a=rows[i-1], b=rows[i], x=(stations[i-1]+stations[i])*.5;
+      const window=(-1.49<x&&x<-.36)||(-.265<x&&x<.945);
+      const windshield=.303<x&&x<.945;
+      const rearGlass=-1.49<x&&x<-.87;
+      const upslope=rearGlass ? [-1,1,0] : windshield ? [1,1,0] : [0,1,0];
+      panel(a,b,0,0,1,side,windshield||rearGlass ? glass : paint,.66,upslope);
+      panel(a,b,1,0,.085,side,paint,.66,sideways);
+      panel(a,b,1,.085,.91,side,window ? glass : paint,.66,sideways);
+      panel(a,b,1,.91,1,side,paint,.66,sideways);
+      panel(a,b,2,0,1,side,paint,.66,sideways);
+      panel(a,b,3,0,1,side,paint,.66,sideways);
+      panel(a,b,4,0,1,side,trim,.29,sideways);
+      const lip = v => [v[0],v[1]-.017,v[2]-.09];
+      add([a[5],b[5],lip(b[5]),lip(a[5])].map(v=>p(...v,side)),trim,[0,-1,0],.15);
+    }
+
+    for(const axle of axles){
+      const steps=72;
+      const ring = (radius,width) => Array.from({length:steps},(_,i)=>{
+        const angle=i*2*Math.PI/steps;
+        return p(axle+radius*Math.cos(angle),hubY+radius*Math.sin(angle),width,side);
+      });
+      const profile=[[.28,.724],[.345,.734],[.373,.772],[.38,.815],[.38,.915],[.366,.962],[.325,.984],[.278,.982]];
+      const rings=profile.map(([radius,width])=>ring(radius,width));
+      const rimBase=rings.at(-1), rimLip=ring(.273,.997), rimInside=ring(.248,.996);
+      const barrel=ring(.229,.962), hub=ring(.072,.993);
+      function stitch(a,b,color,finish,outward,smooth=null){
+        for(let i=0;i<steps;i++){
+          const next=(i+1)%steps;
+          add([a[i],a[next],b[next],b[i]],color,outward(i),finish,smooth);
+        }
+      }
+      for(let i=1;i<rings.length;i++){
+        const dz=profile[i][1]-profile[i-1][1], dr=profile[i][0]-profile[i-1][0];
+        stitch(rings[i-1],rings[i],rubber,.17,index=>{
+          const angle=(index+.5)*2*Math.PI/steps;
+          return [Math.cos(angle)*dz,Math.sin(angle)*dz,-dr*side];
+        },"tire "+axle+" "+side);
+      }
+      for(const [a,b,color] of [[rimBase,rimLip,alloy],[rimLip,rimInside,alloy],[rimInside,barrel,[58,78,85]]]){
+        stitch(a,b,color,.41,()=>sideways);
+      }
+      add(barrel,[36,47,55],sideways,.19);
+      const tips=ring(.247,.995);
+      for(let i=0;i<steps;i+=9){
+        add([hub[i],tips[i],tips[(i+2)%steps],hub[(i+3)%steps]],alloy,sideways,.57);
+      }
+      add(hub,alloy,sideways,.55);
+      add(ring(.041,.995),[65,88,94],sideways,.43);
+    }
+  }
+
+  // Tessellate the bumper into adjacent cells: the lamps and grille are faces of the bumper.
+  for(const [position,direction,light] of [[0,-1,tailLight],[rows.length-1,1,frontLight]]){
+    const row=rows[position], x=stations[position], width=row[2][2], top=row[2][1];
+    const levels=[baseline,row[4][1],row[3][1],mix(row[3][1],top,.28),top];
+    const lanes=[-1,-.93,-.56,-.40,0,.40,.56,.93,1];
+    const front=[direction,0,0];
+    const contour=[row[5],row[4],row[3],row[2]];
+    const beam=y=>{
+      const end=contour.findIndex(point=>point[1]>=y);
+      const a=contour[Math.max(0,end-1)], b=contour[end];
+      return a===b ? a[2] : mix(a[2],b[2],(y-a[1])/(b[1]-a[1]));
+    };
+    for(let i=1;i<levels.length;i++){
+      for(let j=1;j<lanes.length;j++){
+        const middle=Math.abs((lanes[j-1]+lanes[j])*.5);
+        const color=i===4&&middle>.47&&middle<.95 ? light : i===2&&middle<.6 ? trim : paint;
+        const low=levels[i-1], high=levels[i];
+        add([[x,low,beam(low)*lanes[j-1]],[x,low,beam(low)*lanes[j]],
+             [x,high,beam(high)*lanes[j]],[x,high,beam(high)*lanes[j-1]]],color,front,color===light ? 1.18 : .38);
+      }
+    }
+    add([[x,top,-width],p(...row[1],-1),row[0],row[1],[x,top,width]],paint,front,.43);
+  }
+  return faces;
+}
+
+function garageTriangles(faces){
+  const triangles=[];
+  const normals=new Map();
+  const key=(vertex,group)=>group+":"+vertex.map(value=>Math.round(value*100000)).join(",");
+  for(const {points,color,normal,finish,smooth} of faces){
+    for(let i=1;i<points.length-1;i++){
+      const vertices=[points[0],points[i],points[i+1]];
+      const u=vertices[1].map((v,j)=>v-vertices[0][j]);
+      const v=vertices[2].map((v,j)=>v-vertices[0][j]);
+      const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+      const size=Math.hypot(...cross);
+      if(size<1e-8) continue;
+      const direction=cross.reduce((sum,value,j)=>sum+value*normal[j],0)<0 ? -1 : 1;
+      const surface=cross.map(n=>n*direction/size);
+      const keys=smooth ? vertices.map(vertex=>key(vertex,smooth)) : [];
+      for(let corner=0;corner<keys.length;corner++){
+        const at=vertices[corner];
+        const left=vertices[(corner+1)%3].map((value,j)=>value-at[j]);
+        const right=vertices[(corner+2)%3].map((value,j)=>value-at[j]);
+        const dot=left.reduce((sum,value,j)=>sum+value*right[j],0)/(Math.hypot(...left)*Math.hypot(...right));
+        const angle=Math.acos(Math.max(-1,Math.min(1,dot)));
+        const sum=normals.get(keys[corner])||[0,0,0];
+        normals.set(keys[corner],sum.map((value,j)=>value+surface[j]*angle));
+      }
+      triangles.push({vertices,color,surface,finish,keys});
+    }
+  }
+  return triangles.map(({keys,surface,...triangle})=>({
+    ...triangle,
+    normals:triangle.vertices.map((_,i)=>{
+      if(!keys.length) return surface;
+      const sum=normals.get(keys[i]), length=Math.hypot(...sum);
+      return length>1e-6 ? sum.map(value=>value/length) : surface;
+    })
+  }));
+}
+
+function garageRenderer(canvas, triangles){
+  const gl = canvas.getContext("webgl", {alpha:true, antialias:true});
+  if(!gl) return null;
+  const shader = (type, source) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    return shader;
+  };
+  const program=gl.createProgram();
+  gl.attachShader(program,shader(gl.VERTEX_SHADER,`
+    attribute vec3 position, normal, color;
+    attribute float finish;
+    uniform mediump vec2 orbit, framing;
+    varying vec3 vNormal, vColor;
+    varying float vFinish;
+    void main(){
+      float depth=dot(position.xz,orbit);
+      float w=1.0-depth/12.0;
+      gl_Position=vec4(dot(position.xz,vec2(orbit.y,-orbit.x))*framing.x,
+        (position.y*.92-depth*.39)*framing.y-.24*w,
+        -(depth*.92+position.y*.39)*.14,w);
+      vNormal=normal;
+      vColor=color;
+
+      vFinish=finish;
+    }`));
+  gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
+    precision mediump float;
+    uniform vec2 orbit;
+    varying vec3 vNormal, vColor;
+    varying float vFinish;
+    void main(){
+      vec3 eye=normalize(vec3(orbit.x*.92,.39,orbit.y*.92));
+      vec3 normal=normalize(vNormal);
+
+      vec3 key=normalize(vec3(.55,.85,.42));
+      vec3 fill=normalize(vec3(-.65,.45,-.7));
+      float diffuse=.38+.56*max(dot(normal,key),0.0)+.29*max(dot(normal,fill),0.0);
+      float rim=pow(1.0-max(dot(normal,eye),0.0),3.0);
+      vec3 reflection=reflect(-eye,normal);
+      float strip=exp(-26.0*pow(reflection.y-.57,2.0))*smoothstep(-.72,.35,reflection.z);
+      float sheen=pow(max(dot(normal,normalize(eye+key)),0.0),22.0);
+      vec3 shaded=vColor*diffuse + vFinish*(.20*strip+.26*sheen+.075*rim)*vec3(.72,.95,1.0);
+      shaded=mix(shaded,vColor,smoothstep(1.0,1.26,vFinish));
+      gl_FragColor=vec4(shaded,1.0);
+    }`));
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const data=[];
+  for(const {vertices,color,normals,finish} of triangles){
+    for(let i=0;i<vertices.length;i++) data.push(...vertices[i],...normals[i],...color.map(c=>c/255),finish);
+  }
+  const vertices=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,vertices);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  for(const [name,size,offset] of [["position",3,0],["normal",3,3],["color",3,6],["finish",1,9]]){
+    const index=gl.getAttribLocation(program,name);
+    gl.enableVertexAttribArray(index);
+    gl.vertexAttribPointer(index,size,gl.FLOAT,false,40,offset*4);
+  }
+  const orbit=gl.getUniformLocation(program,"orbit"), framing=gl.getUniformLocation(program,"framing");
+  gl.enable(gl.DEPTH_TEST);
+  return (sin,cos,scale,width,height) => {
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform2f(orbit,cos,sin);
+    gl.uniform2f(framing,2*scale/width,2*scale/height);
+    gl.drawArrays(gl.TRIANGLES,0,data.length/10);
+  };
+}
+
+
+function garageSoftwareRenderer(canvas, triangles){
+  const context=canvas.getContext("2d");
+  if(!context) return null;
+  const lit=triangles.map(({vertices,color,normals,finish})=>({
+    vertices,color,lighting:normals.map(([nx,ny,nz])=>finish>1 ? 1
+      : .48+.56*Math.max(0,nx*.49+ny*.75+nz*.37)+.20*Math.max(0,-nx*.61+ny*.42-nz*.65))
+  }));
+  let frame, depth;
+  return (sin,cos,scale,width,height) => {
+    const ratio=Math.min(1.6,960/width);
+    const w=Math.round(width*ratio), h=Math.round(height*ratio);
+    if(!frame||canvas.width!==w||canvas.height!==h){
+      canvas.width=w;
+      canvas.height=h;
+      frame=context.createImageData(w,h);
+      depth=new Float32Array(w*h);
+    }
+    frame.data.fill(0);
+    depth.fill(-Infinity);
+    const project=([x,y,z])=>{
+      const along=x*cos+z*sin, size=1/(1-along/12);
+      return [w*.5+(x*sin-z*cos)*scale*ratio*size,
+              h*.62-(y*.92-along*.39)*scale*ratio*size,(along*.92+y*.39)*size];
+    };
+    for(const {vertices,color,lighting} of lit){
+      const [a,b,c]=vertices.map(project);
+      const ux=b[0]-a[0], uy=b[1]-a[1], vx=c[0]-a[0], vy=c[1]-a[1];
+      const det=ux*vy-uy*vx;
+      if(Math.abs(det)<.0001) continue;
+      const [red,green,blue]=color, [first,second,third]=lighting;
+      const maxY=Math.min(h-1,Math.floor(Math.max(a[1],b[1],c[1])));
+      const minX=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0])));
+      const maxX=Math.min(w-1,Math.floor(Math.max(a[0],b[0],c[0])));
+      for(let y=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1])));y<=maxY;y++){
+        const dy=y+.5-a[1];
+        for(let x=minX;x<=maxX;x++){
+          const dx=x+.5-a[0];
+          const u=(dx*vy-dy*vx)/det, v=(dy*ux-dx*uy)/det;
+          if(u<-.000001||v<-.000001||u+v>1.000001) continue;
+          const z=a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]);
+          const pixel=y*w+x;
+          if(z<=depth[pixel]) continue;
+          depth[pixel]=z;
+          const i=pixel*4;
+          const light=first+u*(second-first)+v*(third-first);
+          frame.data[i]=red*light;
+          frame.data[i+1]=green*light;
+          frame.data[i+2]=blue*light;
+          frame.data[i+3]=255;
+        }
+      }
+    }
+    context.putImageData(frame,0,0);
+  };
+}
+
+function makeGarage(){
+  const triangles = garageTriangles(garageMesh());
+  const canvas = el("canvas", {tabindex:0, "aria-label":"Повернуть автомобиль. Используйте стрелки влево и вправо."});
+  let model = el("canvas", {class:"garage-model", "aria-hidden":"true"});
+  let renderModel;
+  try {renderModel = garageRenderer(model, triangles);}
+  catch(error){console.warn("WebGL preview unavailable",error);}
+  const hardware = Boolean(renderModel);
+  if(!hardware){
+    model = el("canvas", {class:"garage-model", "aria-hidden":"true"});
+    renderModel = garageSoftwareRenderer(model, triangles);
+  }
+  const context = canvas.getContext("2d");
+  const view = el("div", {class:"garage-stage"}, canvas, renderModel && model);
+  const detail = el("p", {class:"garage-detail", "aria-live":"polite"});
+  const open = button("Проверить по полису", () => {
+    if (location.protocol !== "file:") chooseSource(selected);
+  }, "garage-open");
+  const offlineAnswer = el("div", {class:"garage-answer", hidden:true, "aria-live":"polite"});
+  const options = el("div", {class:"garage-options", role:"group", "aria-label":"Сценарии КАСКО"});
+  const markers = el("div", {class:"garage-points"});
+  view.append(markers);
+  let selected = garageScenarios[0];
+  const initialAngle = 1.04;
+  let angle = initialAngle;
+  let drag = null;
+
+  const controls = garageScenarios.map((scenario,i) => {
+    const chip = button(scenario.label, () => select(scenario));
+    const marker = button(String(i+1), () => select(scenario), "garage-point", {"aria-label":scenario.label});
+    options.append(chip);
+    markers.append(marker);
+    return {scenario,chip,marker};
+  });
+
+  function select(scenario){
+    selected = scenario;
+    offlineAnswer.hidden = true;
+    detail.textContent = scenario.prompt;
+    open.setAttribute("aria-label", "Проверить по полису · " + scenario.label);
+    for(const control of controls){
+      const pressed = String(control.scenario === scenario);
+      control.chip.setAttribute("aria-pressed", pressed);
+      control.marker.setAttribute("aria-pressed", pressed);
+    }
+  }
+
+  function draw(){
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if(!context || !width || !height) return;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if(canvas.width !== Math.round(width*pixelRatio) || canvas.height !== Math.round(height*pixelRatio)){
+      canvas.width = Math.round(width*pixelRatio);
+      canvas.height = Math.round(height*pixelRatio);
+    }
+    context.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    context.clearRect(0,0,width,height);
+    const scale = Math.min(width/5.04,height/2.48);
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    function project([x,y,z]){
+      const depth = x*cos+z*sin;
+      const perspective = 9/(9-depth*.75);
+      return [width*.5 + (x*sin-z*cos)*scale*perspective,
+              height*.62 - (y*.92-depth*.39)*scale*perspective,
+              depth*.92+y*.39];
+    }
+    const floor = project([0,0,0]);
+    context.save();
+    context.translate(floor[0],floor[1]+4);
+    context.scale(1,.34);
+    const shadow = context.createRadialGradient(0,0,scale*.35,0,0,scale*2.47);
+    shadow.addColorStop(0,"#030f0bd9");
+    shadow.addColorStop(1,"#030f0b00");
+    context.fillStyle = shadow;
+    context.fillRect(-scale*2.5,-scale*2.5,scale*5,scale*5);
+    context.restore();
+    if(renderModel){
+      if(hardware&&(model.width !== canvas.width || model.height !== canvas.height)){
+        model.width=canvas.width;
+        model.height=canvas.height;
+      }
+      renderModel(sin,cos,scale,width,height);
+    }
+    for(const {scenario,marker} of controls){
+      const [x,y] = project(scenario.point);
+      marker.style.left = Math.max(22,Math.min(width-22,x))+"px";
+      marker.style.top = Math.max(25,Math.min(height-25,y-11))+"px";
+    }
+  }
+
+  let pendingDraw = null;
+  function queueDraw(){
+    if(pendingDraw!==null) return;
+    pendingDraw=requestAnimationFrame(()=>{
+      pendingDraw=null;
+      draw();
+    });
+  }
+  function turn(delta){
+    angle = (angle+delta)%(2*Math.PI);
+    queueDraw();
+  }
+
+  canvas.addEventListener("pointerdown", event => {
+    if(!event.isPrimary || event.button !== 0) return;
+    drag = event.clientX;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", event => {
+    if(!event.isPrimary || drag === null) return;
+    turn((event.clientX-drag)*.014);
+    drag=event.clientX;
+  });
+  canvas.addEventListener("lostpointercapture", () => {drag=null;});
+  canvas.addEventListener("keydown", event => {
+    if(!["ArrowLeft","ArrowRight","Home"].includes(event.key)) return;
+    event.preventDefault();
+    if(event.key === "Home"){angle=initialAngle; queueDraw();}
+    else turn(event.key === "ArrowLeft" ? -.3 : .3);
+  });
+  const observer = new ResizeObserver(queueDraw);
+  observer.observe(canvas);
+  view.dispose = () => {
+    observer.disconnect();
+    if(pendingDraw!==null) cancelAnimationFrame(pendingDraw);
+    if(hardware) model.getContext("webgl").getExtension("WEBGL_lose_context")?.loseContext();
+  };
+  if (location.protocol === "file:"){
+    open.addEventListener("click", () => {
+      offlineAnswer.hidden = false;
+      offlineAnswer.replaceChildren(...offlineGarageExamples[selected.code].map(({caption, answer}) =>
+        el("section", {},
+          el("strong", {},caption),
+          el("div", {class:"garage-verdict"},answer.badge, answer.payout_text ? " · "+answer.payout_text : ""),
+          answer.condition && el("div", {},answer.condition),
+          (answer.basis[0] || answer.more[0]) && cite(answer.basis[0] || answer.more[0]))));
+    });
+  }
+  select(selected);
+  return el("section", {class:"garage", "aria-labelledby":"garage-title"},
+    el("div", {class:"garage-top"},
+      el("div", {},el("h2", {id:"garage-title"},"Покрутите автомобиль"),
+        el("p", {}, "Перетащите модель или выберите отметку")),
+      el("div", {},
+        button("↶", () => turn(-.55), "", {"aria-label":"Повернуть влево"}),
+        button("↷", () => turn(.55), "", {"aria-label":"Повернуть вправо"}))),
+    view,
+    el("div", {class:"garage-bottom"}, options, detail, open, offlineAnswer));
+}
+
+
+
+const offlineGarageExamples = {"road_accident":[{"caption":"Ущерб 80 000 ₽, водитель вписан, трезв, права есть","answer":{"verdict":"covered","badge":"Покрывается","tone":"ok","headline":"ДТП: случай входит в покрытие.","condition":"При условии, что вы не причиняли ущерб умышленно и никому этого не поручали.","assumed_questions":[{"fact":"intentional_damage","text":"Вы или кто-то по вашему поручению причинили ущерб умышленно?"}],"questions":[],"answered":[{"fact":"driver_listed","text":"водитель допущен по полису"},{"fact":"driver_intoxicated","text":"водитель трезв"},{"fact":"driver_has_license","text":"права есть"}],"payout_rub":50000,"payout_text":"50 000 ₽","payout_note":"Вычли безусловную франшизу 30 000 ₽.","check_yourself":[],"basis":[{"doc":"Полис","clause_id":"3","page":1,"quote":"R1 ДТП п. 4.1 R2 Угон п. 4.2 R3 Пожар п. 4.3 R4 Стихийные бедствия п. 4.4 R5 Действия третьих лиц п. 4.5","kind":"Выбранные риски"},{"doc":"Правила","clause_id":"4.1","page":1,"quote":"в результате дорожно-транспортного происшествия","kind":"Что покрыто"},{"doc":"Полис","clause_id":"6","page":1,"quote":"безусловная франшиза 30 000 ₽","kind":"Франшиза"}],"more":[{"doc":"Правила","clause_id":"5.1","page":1,"quote":"ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома","kind":"Исключение"}]}},{"caption":"Ущерб 80 000 ₽, вписан и трезв, про права не ответили","answer":{"verdict":"depends","badge":"Зависит от обстоятельств","tone":"warn","headline":"ДТП: ответьте на вопросы ниже.","condition":"При условии, что вы не причиняли ущерб умышленно и никому этого не поручали.","assumed_questions":[{"fact":"intentional_damage","text":"Вы или кто-то по вашему поручению причинили ущерб умышленно?"}],"questions":[{"fact":"driver_has_license","text":"У водителя были права нужной категории?"}],"answered":[{"fact":"driver_listed","text":"водитель допущен по полису"},{"fact":"driver_intoxicated","text":"водитель трезв"}],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Правила","clause_id":"5.5","page":1,"quote":"транспортным средством управляло лицо, не имеющее права управления транспортным средством соответствующей категории","kind":"Исключение"}],"more":[{"doc":"Правила","clause_id":"5.1","page":1,"quote":"ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома","kind":"Исключение"}]}},{"caption":"Ущерб 80 000 ₽, трезвый водитель не вписан","answer":{"verdict":"not_covered","badge":"Не покрывается","tone":"bad","headline":"ДТП: сработало исключение.","condition":null,"assumed_questions":[],"questions":[],"answered":[{"fact":"driver_listed","text":"водитель не допущен по полису"},{"fact":"driver_intoxicated","text":"водитель трезв"}],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Правила","clause_id":"5.3","page":1,"quote":"транспортным средством управляло лицо, не указанное в договоре страхования в качестве допущенного к управлению, если договором установлен ограниченный список водителей","kind":"Исключение"}],"more":[]}}],"theft":[{"caption":"Ключи оставили в машине","answer":{"verdict":"not_covered","badge":"Не покрывается","tone":"bad","headline":"Угон: сработало исключение.","condition":null,"assumed_questions":[],"questions":[],"answered":[{"fact":"keys_or_docs_left_in_car","text":"ключи или документы в машине"},{"fact":"keys_taken_by_robbery","text":"ключи силой не отнимали"}],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Правила","clause_id":"5.6","page":1,"quote":"хищение транспортного средства, если ключи или документы на него были оставлены в транспортном средстве","kind":"Исключение"}],"more":[]}},{"caption":"Ключи отняли при грабеже, справка есть","answer":{"verdict":"covered","badge":"Покрывается","tone":"ok","headline":"Угон: случай входит в покрытие.","condition":"При условии, что вы не причиняли ущерб умышленно и никому этого не поручали, а если машиной в этот момент кто-то управлял, он был трезв, был допущен по полису и имел права.","assumed_questions":[{"fact":"driver_listed","text":"Водитель был допущен по полису (вписан или список не ограничен)?"},{"fact":"driver_intoxicated","text":"Водитель был в опьянении?"},{"fact":"driver_has_license","text":"У водителя были права нужной категории?"},{"fact":"intentional_damage","text":"Вы или кто-то по вашему поручению причинили ущерб умышленно?"}],"questions":[],"answered":[{"fact":"keys_or_docs_left_in_car","text":"ключи или документы в машине"},{"fact":"keys_taken_by_robbery","text":"ключи отняты силой"},{"fact":"authority_certificate","text":"есть документ органа"}],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Полис","clause_id":"3","page":1,"quote":"R1 ДТП п. 4.1 R2 Угон п. 4.2 R3 Пожар п. 4.3 R4 Стихийные бедствия п. 4.4 R5 Действия третьих лиц п. 4.5","kind":"Выбранные риски"},{"doc":"Правила","clause_id":"4.2","page":1,"quote":"в результате хищения (кражи, грабежа, разбоя) при подтверждении события компетентным органом","kind":"Что покрыто"},{"doc":"Правила","clause_id":"5.6","page":1,"quote":"хищение транспортного средства, если ключи или документы на него были оставлены в транспортном средстве","kind":"Исключение"},{"doc":"Правила","clause_id":"5.6","page":1,"quote":"за исключением грабежа или разбоя","kind":"Оговорка «за исключением»"}],"more":[{"doc":"Правила","clause_id":"5.1","page":1,"quote":"ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома","kind":"Исключение"},{"doc":"Правила","clause_id":"5.2","page":1,"quote":"транспортным средством управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения","kind":"Исключение"},{"doc":"Правила","clause_id":"5.3","page":1,"quote":"транспортным средством управляло лицо, не указанное в договоре страхования в качестве допущенного к управлению, если договором установлен ограниченный список водителей","kind":"Исключение"},{"doc":"Правила","clause_id":"5.5","page":1,"quote":"транспортным средством управляло лицо, не имеющее права управления транспортным средством соответствующей категории","kind":"Исключение"}]}}],"natural":[{"caption":"Ущерб от града 80 000 ₽","answer":{"verdict":"depends","badge":"Зависит от обстоятельств","tone":"warn","headline":"Стихия: ответьте на вопросы ниже.","condition":"При условии, что вы не причиняли ущерб умышленно и никому этого не поручали, а если машиной в этот момент кто-то управлял, он был трезв, был допущен по полису и имел права.","assumed_questions":[{"fact":"driver_listed","text":"Водитель был допущен по полису (вписан или список не ограничен)?"},{"fact":"driver_intoxicated","text":"Водитель был в опьянении?"},{"fact":"driver_has_license","text":"У водителя были права нужной категории?"},{"fact":"intentional_damage","text":"Вы или кто-то по вашему поручению причинили ущерб умышленно?"}],"questions":[{"fact":"authority_certificate","text":"Событие подтверждено компетентным органом (есть документ)?"}],"answered":[],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Правила","clause_id":"4.4","page":1,"quote":"в результате града, урагана, бури, ливня, наводнения, землетрясения, удара молнии или иного природного явления из этого перечня при подтверждении причины и события компетентным органом","kind":"Что покрыто"}],"more":[{"doc":"Правила","clause_id":"5.1","page":1,"quote":"ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома","kind":"Исключение"},{"doc":"Правила","clause_id":"5.2","page":1,"quote":"транспортным средством управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения","kind":"Исключение"},{"doc":"Правила","clause_id":"5.3","page":1,"quote":"транспортным средством управляло лицо, не указанное в договоре страхования в качестве допущенного к управлению, если договором установлен ограниченный список водителей","kind":"Исключение"},{"doc":"Правила","clause_id":"5.5","page":1,"quote":"транспортным средством управляло лицо, не имеющее права управления транспортным средством соответствующей категории","kind":"Исключение"}]}}],"third_party":[{"caption":"Ущерб 20 000 ₽, справка есть","answer":{"verdict":"covered","badge":"Покрывается","tone":"ok","headline":"Третьи лица: случай входит в покрытие.","condition":"При условии, что вы не причиняли ущерб умышленно и никому этого не поручали, а если машиной в этот момент кто-то управлял, он был трезв, был допущен по полису и имел права.","assumed_questions":[{"fact":"driver_listed","text":"Водитель был допущен по полису (вписан или список не ограничен)?"},{"fact":"driver_intoxicated","text":"Водитель был в опьянении?"},{"fact":"driver_has_license","text":"У водителя были права нужной категории?"},{"fact":"intentional_damage","text":"Вы или кто-то по вашему поручению причинили ущерб умышленно?"}],"questions":[],"answered":[{"fact":"authority_certificate","text":"есть документ органа"}],"payout_rub":0,"payout_text":"0 ₽","payout_note":"Вычли безусловную франшизу 30 000 ₽.","check_yourself":[],"basis":[{"doc":"Полис","clause_id":"3","page":1,"quote":"R1 ДТП п. 4.1 R2 Угон п. 4.2 R3 Пожар п. 4.3 R4 Стихийные бедствия п. 4.4 R5 Действия третьих лиц п. 4.5","kind":"Выбранные риски"},{"doc":"Правила","clause_id":"4.5","page":1,"quote":"в результате противоправных действий третьих лиц (в том числе умышленного повреждения, вандализма) при подтверждении события компетентным органом","kind":"Что покрыто"},{"doc":"Полис","clause_id":"6","page":1,"quote":"безусловная франшиза 30 000 ₽","kind":"Франшиза"}],"more":[{"doc":"Правила","clause_id":"5.1","page":1,"quote":"ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома","kind":"Исключение"},{"doc":"Правила","clause_id":"5.2","page":1,"quote":"транспортным средством управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения","kind":"Исключение"},{"doc":"Правила","clause_id":"5.3","page":1,"quote":"транспортным средством управляло лицо, не указанное в договоре страхования в качестве допущенного к управлению, если договором установлен ограниченный список водителей","kind":"Исключение"},{"doc":"Правила","clause_id":"5.5","page":1,"quote":"транспортным средством управляло лицо, не имеющее права управления транспортным средством соответствующей категории","kind":"Исключение"}]}},{"caption":"Ущерб 20 000 ₽, справки нет","answer":{"verdict":"not_covered","badge":"Не покрывается","tone":"bad","headline":"Третьи лица: условие покрытия не выполнено.","condition":null,"assumed_questions":[],"questions":[],"answered":[{"fact":"authority_certificate","text":"документа органа нет"}],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Правила","clause_id":"4.5","page":1,"quote":"в результате противоправных действий третьих лиц (в том числе умышленного повреждения, вандализма) при подтверждении события компетентным органом","kind":"Что покрыто"}],"more":[]}}],"fire":[{"caption":"Автомобиль повреждён пожаром","answer":{"verdict":"depends","badge":"Зависит от обстоятельств","tone":"warn","headline":"Пожар: ответьте на вопросы ниже.","condition":"При условии, что вы не причиняли ущерб умышленно и никому этого не поручали, а если машиной в этот момент кто-то управлял, он был трезв, был допущен по полису и имел права.","assumed_questions":[{"fact":"driver_listed","text":"Водитель был допущен по полису (вписан или список не ограничен)?"},{"fact":"driver_intoxicated","text":"Водитель был в опьянении?"},{"fact":"driver_has_license","text":"У водителя были права нужной категории?"},{"fact":"intentional_damage","text":"Вы или кто-то по вашему поручению причинили ущерб умышленно?"}],"questions":[{"fact":"authority_certificate","text":"Событие подтверждено компетентным органом (есть документ)?"}],"answered":[],"payout_rub":null,"payout_text":null,"payout_note":null,"check_yourself":[],"basis":[{"doc":"Правила","clause_id":"4.3","page":1,"quote":"в результате внезапного пожара, то есть неконтролируемого горения, возникшего вне специального очага, при подтверждении события компетентным органом","kind":"Что покрыто"}],"more":[{"doc":"Правила","clause_id":"5.1","page":1,"quote":"ущерб от которого причинён умышленными действиями страхователя, выгодоприобретателя либо лиц, действующих по их поручению или с их ведома","kind":"Исключение"},{"doc":"Правила","clause_id":"5.2","page":1,"quote":"транспортным средством управляло лицо в состоянии алкогольного, наркотического или иного токсического опьянения","kind":"Исключение"},{"doc":"Правила","clause_id":"5.3","page":1,"quote":"транспортным средством управляло лицо, не указанное в договоре страхования в качестве допущенного к управлению, если договором установлен ограниченный список водителей","kind":"Исключение"},{"doc":"Правила","clause_id":"5.5","page":1,"quote":"транспортным средством управляло лицо, не имеющее права управления транспортным средством соответствующей категории","kind":"Исключение"}]}}]};
 
 function processingScreen(){
   screen(el("section", {class: "card narrow"},
@@ -171,11 +769,22 @@ function processingScreen(){
 }
 
 async function send(file, kind){
+  const wanted = state.wantEvent;
   processingScreen();
   const form = new FormData();
   form.append("file", file);
   try{
     const result = await api("/analyze", {method: "POST", body: form});
+    if (result.status === "ok" && result.events){
+      state.policy = result;
+      state.terms = termsFromPolicy(result);
+      /* Риски, сумму и франшизу читаем из полиса сами; клиент проверяет найденное и дополняет не найденное. */
+      if (result.policy_id){ termsScreen(); return; }
+      Object.assign(state, {tab: wanted ? "whatif" : "plain", event: startEvent(state.policy.events, false),
+                            facts: {}, loss: null, answer: null, ask: false});
+      resultScreen();
+      return;
+    }
     notReadyScreen(result.file_name);
   }catch(error){
     uploadScreen(kind, error.message);
@@ -194,14 +803,137 @@ function notReadyScreen(fileName){
       button("Загрузить другой полис", () => uploadScreen("policy")))));
 }
 
+/* ---------- условия полиса, которые указывает клиент ---------- */
+/* Начальные значения формы: то, что прочитали из полиса (или пусто, если не нашли). */
+function termsFromPolicy(policy){
+  const found = policy.terms_prefill || {};
+  const ded = found.deductible;
+  return {events: [...(found.events || [])],
+          sum: found.sum ? Number(found.sum).toLocaleString("ru-RU") : "",
+          deductible: found.deductible_mode || "unknown",
+          size: ded ? String(ded.size).replace(".", ",") : "", unit: ded ? ded.unit : "rub",
+          kind: ded ? ded.kind : "unconditional"};
+}
+
+function parseNumber(text){
+  const clean = String(text).replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+  if (!clean) return null;
+  const value = Number(clean);
+  return Number.isFinite(value) ? value : NaN;
+}
+
+function termsProblem(t){
+  if (!t.events.length) return "Отметьте хотя бы один риск, который есть в вашем полисе.";
+  const sum = parseNumber(t.sum);
+  if (Number.isNaN(sum) || (sum !== null && sum <= 0)) return "Страховая сумма: введите число больше нуля или оставьте поле пустым.";
+  if (t.deductible === "some"){
+    const size = parseNumber(t.size);
+    if (size === null || Number.isNaN(size) || size <= 0) return "Франшиза: введите размер числом больше нуля.";
+    if (t.unit === "percent" && size > 100) return "Франшиза в процентах не может быть больше 100.";
+    if (t.unit === "percent" && sum === null) return "Франшизу в процентах считают от страховой суммы: укажите и сумму.";
+  }
+  return null;
+}
+
+function termsRequest(t){
+  const body = {selected_events: t.events, sum_insured_rub: parseNumber(t.sum)};
+  if (t.deductible === "none") body.no_deductible = true;
+  if (t.deductible === "some"){
+    const size = parseNumber(t.size);
+    body.deductible = {kind: t.kind, ...(t.unit === "percent" ? {percent_of_sum: size} : {amount_rub: size})};
+  }
+  return body;
+}
+
+let termsBusy = false;
+async function applyTerms(){
+  if (termsBusy) return;
+  const problem = termsProblem(state.terms);
+  if (problem){ termsScreen(problem); return; }
+  termsBusy = true;
+  try{
+    state.policy = await postJson(`/policy/${state.policy.policy_id}/terms`, termsRequest(state.terms));
+    Object.assign(state, {tab: "whatif", event: startEvent(state.policy.events, true), facts: {}, loss: null,
+                          answer: null, ask: false, showMore: false, showAssumed: false});
+    resultScreen();
+  }catch(error){
+    termsScreen(error.message);
+  }finally{
+    termsBusy = false;
+  }
+}
+
+function termsScreen(error){
+  setDemo(false);
+  const t = state.terms || (state.terms = defaultTerms());
+  const risk = e => el("label", {class: "check"},
+    el("input", {type: "checkbox", checked: t.events.includes(e.code),
+                 onchange: ev => { t.events = ev.target.checked ? [...t.events, e.code] : t.events.filter(c => c !== e.code); }}),
+    e.title);
+  const radio = (value, text) => el("label", {class: "check"},
+    el("input", {type: "radio", name: "deductible", checked: t.deductible === value,
+                 onchange: () => { t.deductible = value; termsScreen(); }}),
+    text);
+  const select = (key, options) => el("select", {class: "plain-input", "aria-label": key, onchange: ev => { t[key] = ev.target.value; }},
+    options.map(([value, text]) => el("option", {value, selected: t[key] === value}, text)));
+  const deductibleFields = t.deductible === "some" && el("div", {class: "stack"},
+    el("div", {class: "row"},
+      el("input", {type: "text", inputmode: "decimal", class: "plain-input", placeholder: "Размер", "aria-label": "Размер франшизы",
+                   value: t.size, oninput: ev => { t.size = ev.target.value; }}),
+      select("unit", [["rub", "₽"], ["percent", "% от суммы"]]),
+      select("kind", [["unconditional", "безусловная"], ["conditional", "условная"]])),
+    el("p", {class: "muted"}, "Безусловная вычитается из каждой выплаты. Условная: если ущерб меньше франшизы, выплаты нет, а если больше, платят полностью."));
+  const p = state.policy;
+  const cites = p.terms_cites || {};
+  const fileName = p.files?.policy_file || p.file_name || "документ";
+  screen(el("section", {class: "card narrow stack"},
+    el("div", {},
+      el("span", {class: "badge info"}, "Шаг 2 из 2"),
+      p.terms_found
+        ? [el("h1", {}, "Проверьте, что мы прочитали из полиса"),
+           el("p", {class: "muted"}, `В PDF «${fileName}» мы нашли условия и исключения, а также часть параметров полиса: они ниже, с цитатами. ` +
+             "Если что-то неверно, поправьте. Если риск в полисе есть, а мы его не нашли, отметьте его: иначе «А если» ответит, что риск не застрахован.")]
+        : [el("h1", {}, "Что указано в вашем полисе"),
+           el("p", {class: "muted"}, `PDF «${fileName}» прочитан: условия и исключения мы нашли. ` +
+             "Риски, сумму и франшизу в нём найти не удалось. Откройте свой полис и отметьте то же самое: " +
+             "по этим данным мы ответим на «А если». На экране они будут подписаны «Ваши данные».")]),
+    ...(p.terms_notes || []).map(text => el("div", {class: "note", role: "status"}, text)),
+    wantedTitle() && el("p", {class: "muted"}, `После подтверждения откроем событие «${wantedTitle()}».`),
+    el("div", {}, el("h3", {}, "Какие риски куплены"),
+      el("div", {class: "terms-grid"}, p.events.map(risk)),
+      cites.risks && cite(cites.risks),
+      (cites.risks_extra || []).map(c => cite(c))),
+    el("div", {}, el("h3", {}, "Страховая сумма"),
+      el("div", {class: "sum-field"},
+        el("input", {inputmode: "numeric", placeholder: "Например, 2 500 000", "aria-label": "Страховая сумма", value: t.sum,
+                     oninput: ev => { t.sum = ev.target.value; }}),
+        el("span", {}, "₽")),
+      cites.sum && cite(cites.sum),
+      el("p", {class: "muted"}, "Можно не указывать, тогда сумму выплаты считать не будем.")),
+    el("div", {}, el("h3", {}, "Франшиза"),
+      el("div", {class: "terms-grid"}, radio("unknown", "Не знаю"), radio("none", "Нет франшизы"), radio("some", "Есть франшиза")),
+      deductibleFields,
+      cites.deductible && cite(cites.deductible)),
+    error && el("div", {class: "error", role: "alert"}, error),
+    el("div", {class: "row"},
+      button(p.terms_found ? "Всё верно, показать разбор" : "Показать разбор", applyTerms, "primary"),
+      button("Пропустить", () => { Object.assign(state, {tab: "plain", facts: {}, loss: null, answer: null, ask: false}); resultScreen(); }),
+      button("Загрузить другой PDF", () => uploadScreen("policy")))));
+}
+
 /* ---------- учебный пример ---------- */
-async function openExample(){
+async function openExample(eventCode, direct = false){
+  if (location.protocol === "file:") return;
+  eventCode = eventCode || state.wantEvent;
+  state.wantEvent = null;
+  state.eventNote = null;
   try{
     state.policy = await api("/policy");
     const first = state.policy.events.find(e => e.selected !== false);
-    Object.assign(state, {tab: "whatif", event: first ? first.code : "road_accident", facts: {},
+    Object.assign(state, {tab: "whatif", event: state.policy.events.some(event => event.code === eventCode) ? eventCode : (first?.code || "road_accident"), facts: {},
                           loss: null, answer: null, ask: false});
-    documentsScreen();
+    if(direct){ disposeGarage(); resultScreen(); window.scrollTo(0,0); }
+    else documentsScreen();
   }catch(error){
     uploadScreen("policy", error.message);
   }
@@ -227,32 +959,47 @@ function documentsScreen(){
 const eventTitle = code => state.policy.events.find(e => e.code === code).title;
 
 function cite(item, cls){
+  /* Данные, которые клиент указал сам, это не цитата из документа: без пункта, страницы и кавычек. */
+  const where = item.by_user ? item.doc
+    : `${item.doc} · п. ${item.clause_id}` + (item.page ? `, стр. ${item.page}` : "");
   return el("div", {class: "cite " + (cls || "")},
-    el("small", {}, `${item.doc} · п. ${item.clause_id}` + (item.page ? `, стр. ${item.page}` : "") +
-                    (item.kind ? ` · ${item.kind}` : "")),
-    `«${item.quote}»`);
+    el("small", {}, where + (item.kind ? ` · ${item.kind}` : "")),
+    item.by_user ? item.quote : `«${item.quote}»`);
 }
 
 function resultScreen(){
-  setDemo(true);
+  setDemo(Boolean(state.policy.synthetic));
   const tabs = [["plain", "Простыми словами"], ["whatif", "А если…"], ["gaps", "Пробелы в покрытии"]];
   const body = state.tab === "plain" ? plainTab() : state.tab === "gaps" ? gapsTab() : whatIfTab();
+  const notice = state.policy.notice
+    ? [el("div", {class: "note", role: "status"}, state.policy.notice,
+          !state.policy.terms_confirmed && state.policy.policy_id &&
+            [" ", button(state.policy.terms_found ? "Проверить условия полиса" : "Указать условия полиса", () => termsScreen(), "link")])]
+    : [];
+  if (state.eventNote) notice.push(el("div", {class: "note", role: "status"}, state.eventNote));
   app.replaceChildren(
     el("div", {class: "title-row"},
       el("div", {}, el("h1", {}, "Разбор полиса КАСКО"), el("div", {class: "muted"}, state.policy.files.policy_file)),
-      button("Загрузить другой полис", () => uploadScreen("policy"))),
+      el("div", {class: "row"},
+        state.policy.policy_id && button("Условия полиса", () => termsScreen(), "blue"),
+        button("Загрузить другой полис", () => uploadScreen("policy")))),
+    ...notice,
     el("nav", {class: "tabs"}, tabs.map(([id, text]) =>
-      button(text, () => { state.tab = id; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
+      button(text, () => { state.tab = id; state.eventNote = null; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
     body);
   if (state.tab === "whatif" && !state.ask && !state.answer) runScenario();
 }
 
 async function runScenario(){
-  const request = {event: state.event, facts: {...state.facts}, loss_rub: state.loss};
+  const policyId = state.policy?.policy_id;
+  const request = {event: state.event, facts: {...state.facts}, loss_rub: state.loss,
+                   ...(policyId ? {policy_id: policyId} : {})};
   try{
     const answer = await postJson("/scenario", request);
     /* Пока шёл запрос, клиент мог выбрать другое: тогда ответ уже не нужен. */
-    if (JSON.stringify(request) !== JSON.stringify({event: state.event, facts: state.facts, loss_rub: state.loss})) return;
+    const current = {event: state.event, facts: state.facts, loss_rub: state.loss,
+                     ...(state.policy?.policy_id ? {policy_id: state.policy.policy_id} : {})};
+    if (JSON.stringify(request) !== JSON.stringify(current)) return;
     state.answer = answer;
   }catch(error){
     state.answer = {error: error.message};
@@ -269,7 +1016,7 @@ function updateAnswer(){
 }
 
 function change(patch){
-  Object.assign(state, patch, {answer: null, showMore: false});
+  Object.assign(state, patch, {answer: null, showMore: false, eventNote: null});
   resultScreen();
 }
 
@@ -329,6 +1076,7 @@ function answerCard(){
   card.append(...[
     el("span", {class: "badge " + a.tone}, a.badge),
     el("p", {class: "headline"}, a.headline),
+    a.needs_terms && el("div", {class: "row"}, button("Указать условия полиса", () => termsScreen(), "blue")),
     a.condition && el("p", {class: "condition"}, a.condition),
     a.assumed_questions.length > 0 && button(state.showAssumed ? "Скрыть" : "Это не так? Уточнить",
         () => { state.showAssumed = !state.showAssumed; updateAnswer(); }, "link"),
@@ -339,7 +1087,7 @@ function answerCard(){
         el("b", {}, a.payout_text), el("span", {class: "muted"}, a.payout_note)),
     !a.payout_text && a.payout_note && el("div", {class: "money"},
         el("span", {class: "muted"}, "Почему нет расчёта"), el("div", {}, a.payout_note)),
-    a.check_yourself.length > 0 && el("div", {}, el("h3", {}, "Проверьте сами"), a.check_yourself.map(c => cite(c, "check"))),
+    a.check_yourself.length > 0 && el("div", {}, el("h3", {}, "Если сомневаетесь, сверьте с текстом"), a.check_yourself.map(c => cite(c, "check"))),
     a.basis.length > 0 && el("div", {}, el("h3", {}, "На чём основан ответ"), a.basis.map(c => cite(c))),
     state.showMore && el("div", {}, el("h3", {}, "Условия, о которых мы не спрашивали"), a.more.map(c => cite(c))),
     a.more.length > 0 && el("div", {class: "row"}, button(state.showMore ? "Свернуть" : "Все пункты и цитаты",
@@ -384,7 +1132,9 @@ function plainTab(){
   const summary = el("section", {class: "card"},
     el("h2", {}, "Что в полисе"),
     el("p", {}, el("strong", {}, "Страховщик: "), p.insurer, p.synthetic ? " (вымышленный)" : ""),
-    el("p", {}, el("strong", {}, "Страховая сумма: "), p.sum_insured || "в полисе не нашли"),
+    el("p", {}, el("strong", {}, "Страховая сумма: "),
+      p.sum_insured ? p.sum_insured + (p.terms_by_user ? " (указали вы)" : "")
+                    : (p.terms_by_user ? "вы не указали" : "в полисе не нашли")),
     el("div", {class: "row"}, p.events.map(e => el("span", {class: "badge " + (e.selected ? "ok" : "unknown")},
       e.title + (e.selected ? "" : e.selected === false ? ": не выбран" : ": неизвестно")))),
     p.risks_source && cite(p.risks_source),
@@ -392,7 +1142,8 @@ function plainTab(){
     p.deductibles.length ? p.deductibles.map((d, i) => el("div", {},
         el("p", {}, p.explanation.deductible_texts[i] || `${d.size}, ${d.kind}: ${d.events.join(", ")}`),
         cite(d.citation)))
-      : el("p", {class: "muted"}, "В полисе не нашли."));
+      : el("p", {class: "muted"}, !p.terms_by_user ? "В полисе не нашли."
+          : p.payout_blocked ? "Вы не указали франшизу, поэтому сумму выплаты не считаем." : "Вы указали, что франшизы нет."));
 
   const ready = p.explanation.ready;
   const details = el("section", {class: "card"},

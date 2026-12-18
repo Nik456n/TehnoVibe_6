@@ -1,0 +1,12 @@
+{
+  "policy_file": "client_policy.pdf",
+  "rules_title": "Правила комбинированного страхования транспортных средств и сопутствующих рисков",
+  "rules_edition": "утверждены 26.06.2024, действуют с 15.07.2024",
+  "demo_policy_is_synthetic": true,
+  "note": "Учебные параметры policy_terms.json заданы проектом и не являются реальным договором страхования.",
+  "rules_doc_id": "tinkoff_2024-07-15",
+  "rules_url": "https://cdn.tinsurance.ru/static/documents/kasko_15072024.pdf",
+  "rules_order": "Приказ от 26.06.2024 № ОД-26-06-24/01; действует с 15.07.2024",
+  "rules_pdf_downloaded_at": "2026-12-16",
+  "rules_page_range": "раздел 4, печатные страницы 8–13"
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from clauses import clause_reference
 from schema import Event, Fact, PolicyModel
 
 EVENT_TITLES = {
@@ -42,9 +43,53 @@ KIND_TITLES = {
     "carve_back": "Оговорка «за исключением»",
     "selected_events": "Выбранные риски",
     "deductible": "Франшиза",
+    "sum_insured": "Страховая сумма",
 }
 
 DOC_TITLES = {"policy": "Полис", "rules": "Правила", "addendum": "Доп. соглашение"}
+
+# Параметры полиса, которые клиент указал сам (см. user_terms.py): это не цитата из документа.
+USER_CLAUSE_ID = "user"
+
+# Ответ клиента про условие, которое программа не смогла разобрать сама, приходит вместе с остальными
+# ответами под ключом «cond:<rule_id>» (да = условие выполняется). Движок получает их отдельно.
+CONDITION_PREFIX = "cond:"
+
+
+def split_answers(raw: dict[str, bool]) -> tuple[dict[str, bool], dict[str, bool]]:
+    """Делит ответы клиента на обстоятельства (Fact) и ответы про нераспознанные условия правил."""
+    facts: dict[str, bool] = {}
+    confirmed: dict[str, bool] = {}
+    for key, value in raw.items():
+        if key.startswith(CONDITION_PREFIX):
+            confirmed[key[len(CONDITION_PREFIX):]] = value
+        else:
+            facts[key] = value
+    return facts, confirmed
+
+
+def _shorten(text: str, limit: int = 220) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def condition_question(rule) -> dict[str, str]:
+    """Вопрос клиенту про условие, которое нейросеть выписала из пункта, а словарь обстоятельств его не знает."""
+    clause = rule.source.clause_id
+    quote = _shorten(rule.unparsed_condition)
+    if rule.kind == "carve_back":
+        text = f"Подходит ли ваш случай под оговорку из п. {clause}: «{quote}»?"
+    else:
+        text = f"Выполняется ли условие из п. {clause}: «{quote}»?"
+    return {"fact": CONDITION_PREFIX + rule.rule_id, "text": text}
+
+
+def condition_answer_text(rule, holds: bool) -> str:
+    clause = rule.source.clause_id
+    if rule.kind == "carve_back":
+        return f"под оговорку из п. {clause} {'подходит' if holds else 'не подходит'}"
+    return f"условие из п. {clause} {'выполняется' if holds else 'не выполняется'}"
+
 
 _DRIVER_CONDITIONS = {
     "driver_intoxicated": "был трезв",
@@ -59,6 +104,15 @@ def money(value: float) -> str:
 
 
 def citation(item: dict[str, Any]) -> dict[str, Any]:
+    if item.get("clause_id") == USER_CLAUSE_ID:
+        return {
+            "doc": "Ваши данные",
+            "clause_id": "",
+            "page": None,
+            "quote": item["quote"],
+            "kind": KIND_TITLES.get(item.get("kind"), ""),
+            "by_user": True,
+        }
     return {
         "doc": DOC_TITLES.get(item.get("doc_role"), "Документ"),
         "clause_id": item["clause_id"],
@@ -130,9 +184,20 @@ def present(
     """Превращает ответ движка в то, что показывает экран."""
     verdict = result["verdict"]
     rules = {r.rule_id: r for r in model.rules}
+    facts, confirmed = split_answers(facts)
+    # Про условие, состоящее только из ссылки на пункт («п. 4.1»), спрашивать нечего: это указатель.
+    condition_questions = [
+        condition_question(rules[rid]) for rid in result.get("missing_conditions", [])
+        if rid in rules and clause_reference(rules[rid].unparsed_condition) is None
+    ]
     assumed = result.get("assumed_facts", [])
     caveats = result["caveat_rules"]
-    manual = {rid for rid in caveats if rid in rules and rules[rid].unparsed_condition}
+    # Ссылка на пункт, который есть в этом же документе, ничего не оставляет на ручную проверку:
+    # условия этого пункта движок учитывает сам.
+    have = {r.source.clause_id for r in model.rules}
+    manual = {rid for rid in caveats
+              if rid in rules and rules[rid].unparsed_condition
+              and clause_reference(rules[rid].unparsed_condition) not in have}
     # Пункты, которые есть в ответе только как «при условии», прячем под кнопку.
     quiet = {
         rid for rid in caveats
@@ -154,14 +219,14 @@ def present(
     steps = {(t.get("step"), t.get("result")) for t in result.get("trace", [])}
     if verdict == "covered":
         if manual:
-            badge, tone = "Покрывается, но проверьте сами", "warn"
+            badge, tone = "Покрывается, есть оговорка", "warn"
         elif loss is not None and payout is None:
             badge, tone = "Покрывается, сумму не считаем", "warn"
         else:
             badge, tone = "Покрывается", "ok"
         headline = f"{title}: случай входит в покрытие."
         if manual:
-            headline += " Есть условие, которое программа проверить не может."
+            headline += " Одно условие программа проверить не может, оно приведено ниже."
     elif verdict == "not_covered":
         badge, tone = "Не покрывается", "bad"
         if (1, "not_selected") in steps:
@@ -172,13 +237,21 @@ def present(
             headline = f"{title}: сработало исключение."
     elif verdict == "depends":
         badge, tone = "Зависит от обстоятельств", "warn"
-        if result["missing_facts"]:
+        if result["missing_facts"] or condition_questions:
             headline = f"{title}: ответьте на вопросы ниже."
         else:
-            headline = f"{title}: нужно проверить условие вручную."
+            refs = [clause_reference(rules[rid].unparsed_condition) for rid in manual]
+            if refs and all(refs):
+                headline = (f"{title}: риск в полисе назван, а условия покрытия описаны в правилах, "
+                            "которых в загруженном файле нет.")
+            else:
+                headline = f"{title}: ответ зависит от условия, которое программа проверить не может."
     else:
         badge, tone = "Нет данных", "unknown"
-        headline = f"{title}: в документах не нашли условий, по которым можно ответить."
+        if (1, "no_data") in steps:
+            headline = f"{title}: неизвестно, входит ли этот риск в ваш полис."
+        else:
+            headline = f"{title}: в документах не нашли условий, по которым можно ответить."
 
     covered = verdict == "covered"
     return {
@@ -191,9 +264,12 @@ def present(
                               if f.value in assumed],
         # порядок вопросов как в QUESTIONS: сначала про водителя
         "questions": [{"fact": f.value, "text": text} for f, text in QUESTIONS.items()
-                      if f.value in result["missing_facts"]],
+                      if f.value in result["missing_facts"]] + condition_questions,
         "answered": [
             {"fact": f, "text": ANSWERED[Fact(f)][0 if value else 1]} for f, value in facts.items()
+        ] + [
+            {"fact": CONDITION_PREFIX + rid, "text": condition_answer_text(rules[rid], value)}
+            for rid, value in confirmed.items() if rid in rules
         ],
         "payout_rub": payout,
         "payout_text": money(payout) if payout is not None else None,
@@ -201,6 +277,8 @@ def present(
         "check_yourself": check,
         "basis": basis,
         "more": more,
+        # Список рисков полиса неизвестен: экран предложит клиенту указать его самому.
+        "needs_terms": (1, "no_data") in steps,
     }
 
 

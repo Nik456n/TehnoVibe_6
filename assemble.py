@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from collections import Counter
@@ -14,7 +15,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from schema import Condition, Deductible, Event, PolicyModel, Rule, Source
+from schema import Condition, Deductible, Event, OTHER_TOPICS, OtherNote, PolicyModel, Rule, Source
 
 _DOC_ROLE_ORDER = {"rules": 0, "policy": 1, "addendum": 2}
 
@@ -47,6 +48,87 @@ def _is_quote_in_clause(quote: str, clause: dict[str, Any]) -> bool:
     if title:
         return norm_quote in normalize_text(f"{title} {text}")
     return False
+
+
+# --- Починка цитат ---------------------------------------------------------------------
+# Нейросеть часто почти точно копирует фрагмент: добавляет двоеточие или кавычку по краям,
+# теряет перенос строки. Такую цитату программа заменяет на ТОЧНЫЙ текст из пункта и помечает
+# `quote_repaired`. Если похожего фрагмента нет, цитата остаётся неподтверждённой
+# (`quote_verified=False`), и правило в ответе сопровождается просьбой проверить оригинал.
+
+_EDGE_JUNK = " \t\r\n:;,.-\u2013\u2014\u00ab\u00bb\"'\u201c\u201d\u201e()[]"
+_MIN_REPAIR_RATIO = 0.90
+_MIN_FUZZY_QUOTE_LEN = 20
+_MAX_FUZZY_WORDS = 4000
+# Слова, от которых зависит смысл: если их число в цитате и в найденном фрагменте разное,
+# фрагмент не подставляем (это уже другая мысль, а не опечатка).
+_MEANING_WORDS = frozenset({"не", "ни", "нет", "без", "кроме", "исключением", "исключая", "только"})
+
+
+def _meaning_counts(text: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for token in re.findall(r"[\w\-]+", text.casefold()):
+        if token in _MEANING_WORDS:
+            counts[token] = counts.get(token, 0) + 1
+    return counts
+
+
+def _find_similar_fragment(quote: str, haystack: str, min_ratio: float = _MIN_REPAIR_RATIO) -> str | None:
+    """Ищет в тексте фрагмент, похожий на цитату не меньше чем на `min_ratio`.
+
+    Перебирает окна из слов длиной примерно как цитата и берёт самое похожее.
+    Возвращает дословный фрагмент текста или `None`.
+    """
+    quote_words = quote.split()
+    spans = [(m.start(), m.end()) for m in re.finditer(r"\S+", haystack)]
+    if not quote_words or not spans or len(spans) > _MAX_FUZZY_WORDS:
+        return None
+
+    matcher = difflib.SequenceMatcher(None, autojunk=False)
+    matcher.set_seq2(quote.casefold())
+    best_ratio, best_fragment = min_ratio, None
+    n = len(quote_words)
+    for size in range(max(1, n - 2), n + 3):
+        for start in range(0, len(spans) - size + 1):
+            fragment = haystack[spans[start][0]: spans[start + size - 1][1]]
+            matcher.set_seq1(fragment.casefold())
+            if matcher.real_quick_ratio() < best_ratio or matcher.quick_ratio() < best_ratio:
+                continue
+            ratio = matcher.ratio()
+            if ratio >= best_ratio:
+                best_ratio, best_fragment = ratio, fragment
+
+    if best_fragment is None or _meaning_counts(best_fragment) != _meaning_counts(quote):
+        return None
+    return best_fragment
+
+
+def _verify_or_repair_quote(quote: str, clause: dict[str, Any]) -> tuple[str, bool, bool]:
+    """Возвращает `(цитата, подтверждена_дословно, поправлена)`.
+
+    1. Цитата уже дословно есть в пункте: ничего не меняем.
+    2. Лишнее по краям (двоеточие, кавычка, скобка): срезаем.
+    3. Почти совпадает с фрагментом пункта (>= 90%): подставляем фрагмент как есть.
+    4. Иначе цитата остаётся как была и считается неподтверждённой.
+    """
+    quote = quote.strip()
+    if _is_quote_in_clause(quote, clause):
+        return quote, True, False
+
+    trimmed = quote.strip(_EDGE_JUNK)
+    if trimmed != quote and len(trimmed) >= 10 and _is_quote_in_clause(trimmed, clause):
+        return trimmed, True, True
+
+    candidate = normalize_text(trimmed)
+    if len(candidate) >= _MIN_FUZZY_QUOTE_LEN:
+        text = normalize_text(str(clause.get("text") or ""))
+        title = normalize_text(str(clause.get("title") or ""))
+        haystacks = [text] + ([f"{title} {text}"] if title else [])
+        for haystack in haystacks:
+            fragment = _find_similar_fragment(candidate, haystack)
+            if fragment is not None and len(fragment) >= 10:
+                return fragment, True, True
+    return quote, False, False
 
 
 def _make_unresolved(
@@ -159,6 +241,7 @@ def _validate_rule_payload(
     quote_verified: bool,
     *,
     cancels: str | None = None,
+    quote_repaired: bool = False,
 ) -> Rule:
     events = [Event(e) for e in draft["events"]]
     when = [Condition.model_validate(c) for c in draft.get("when", [])]
@@ -172,6 +255,7 @@ def _validate_rule_payload(
         overrides=None,
         source=source,
         quote_verified=quote_verified,
+        quote_repaired=quote_repaired,
     )
 
 
@@ -315,6 +399,126 @@ def _merge_policy_terms(
     return merged
 
 
+def _build_other_note(
+    draft: dict[str, Any],
+    clause: dict[str, Any],
+    doc_id: str,
+    doc_role: Literal["policy", "addendum", "rules"],
+    used_note_ids: set[str],
+    unresolved: list[dict[str, Any]],
+) -> OtherNote | None:
+    """Пункт вне покрытия и запретов: записываем отдельно, в правила полиса не кладём."""
+    cid = str(clause["clause_id"])
+    quote, quote_verified, quote_repaired = _verify_or_repair_quote(str(draft.get("quote") or ""), clause)
+    topic = str(draft.get("topic") or "").strip() or None
+    if topic is not None and topic not in OTHER_TOPICS:
+        topic = None  # тема вне списка: пункт всё равно «прочее», просто без темы
+    events = [Event(e) for e in draft.get("events") or [] if str(e) in {ev.value for ev in Event}]
+    try:
+        source = _build_source_from_clause(doc_id, doc_role, clause, quote)
+        idx = 1
+        while f"{doc_id}:{cid}:other:{idx}" in used_note_ids:
+            idx += 1
+        note_id = f"{doc_id}:{cid}:other:{idx}"
+        used_note_ids.add(note_id)
+        return OtherNote(
+            note_id=note_id, topic=topic, events=events, source=source,
+            quote_verified=quote_verified, quote_repaired=quote_repaired,
+        )
+    except (ValidationError, KeyError, TypeError, ValueError) as exc:
+        unresolved.append(_make_unresolved(
+            "other",
+            "invalid_other_note",
+            f"Запись «прочее» в пункте {cid} не прошла проверку: {exc}",
+            doc_id=doc_id, clause_id=cid, page=clause.get("page"), draft=draft,
+        ))
+        return None
+
+
+# ---- Область продукта: КАСКО. Исключения других рисков и «шапки» списков правилами не считаем ----
+
+_CASCO_RISK_WORDS = ("ущерб", "хищен", "угон", "каско", "гибел", "тотал")
+_OTHER_RISK_WORDS = (
+    "гражданск", "ответственност", "несчастн", "gap", "гэп", "техническ", "помощ",
+    "жизн", "здоров", "юридическ", "дсаго",
+)
+_RISK_PHRASE_RE = re.compile(r"\b(?:по|в\s+рамках)\s+риск(?:у|ам|а|ов)\b([^.:;]{0,200})", re.IGNORECASE)
+_QUOTED_NAME_RE = re.compile(r"[«\"“„]([^«»\"“”„]{2,80})[»\"”“]")
+_NUMERIC_CLAUSE_RE = re.compile(r"\d+(?:\.\d+)+")
+
+
+def _own_risk_scope(text: Any) -> bool | None:
+    """Про какие риски сказано в начале пункта: True — есть риск КАСКО, False — только другие, None — не сказано."""
+    head = " ".join(str(text or "").split())[:300]
+    match = _RISK_PHRASE_RE.search(head)
+    if match is None:
+        return None
+    names = [name.lower() for name in _QUOTED_NAME_RE.findall(match.group(1))]
+    if not names:
+        return None
+    # «Гражданская ответственность за ущерб третьим лицам» — это другой риск, хотя слово «ущерб» в названии есть
+    other = [any(word in name for word in _OTHER_RISK_WORDS) for name in names]
+    casco = [not is_other and any(word in name for word in _CASCO_RISK_WORDS) for name, is_other in zip(names, other)]
+    if any(casco):
+        return True
+    if all(other):
+        return False
+    return None
+
+
+def _clause_ancestors(clause_id: str, parent_of: dict[str, str | None], known_ids: set[str]) -> list[str]:
+    """Родители пункта от ближнего к дальнему. Для номеров вида 4.7.1 иерархию задаёт сам номер."""
+    if _NUMERIC_CLAUSE_RE.fullmatch(clause_id):
+        parts = clause_id.split(".")
+        return [prefix for i in range(len(parts) - 1, 0, -1) if (prefix := ".".join(parts[:i])) in known_ids]
+    chain: list[str] = []
+    seen = {clause_id}
+    current = parent_of.get(clause_id)
+    while current and current not in seen:
+        if current not in known_ids:
+            break  # parent_id указывает на пункт, которого нет в документе: цепочка на этом кончается
+        chain.append(current)
+        seen.add(current)
+        current = parent_of.get(current)
+    return chain
+
+
+def _hierarchy(clauses: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
+    by_id = {str(c["clause_id"]): c for c in clauses}
+    parent_of = {
+        cid: (str(c["parent_id"]) if c.get("parent_id") not in (None, "") else None) for cid, c in by_id.items()
+    }
+    known = set(by_id)
+    return by_id, {cid: _clause_ancestors(cid, parent_of, known) for cid in by_id}
+
+
+def _out_of_scope_clause_ids(by_id: dict[str, dict[str, Any]], ancestors: dict[str, list[str]]) -> set[str]:
+    """Пункты, которые относятся только к рискам вне КАСКО (гражданская ответственность, несчастный случай, GAP)."""
+    own = {cid: _own_risk_scope(clause.get("text")) for cid, clause in by_id.items()}
+    out: set[str] = set()
+    for cid in by_id:
+        state = own[cid]
+        if state is None:
+            state = next((own[a] for a in ancestors.get(cid, []) if own.get(a) is not None), None)
+        if state is False:
+            out.add(cid)
+    return out
+
+
+def _stem_header_ids(
+    by_id: dict[str, dict[str, Any]],
+    ancestors: dict[str, list[str]],
+    exclusion_clause_ids: set[str],
+) -> set[str]:
+    """Пункты-«шапки» списка («…не являются страховыми случаями:»), у которых исключения вынесены в подпункты."""
+    headers: set[str] = set()
+    for cid in exclusion_clause_ids:
+        for ancestor in ancestors.get(cid, []):
+            if str(by_id.get(ancestor, {}).get("text") or "").rstrip().endswith(":"):
+                headers.add(ancestor)
+    return headers
+
+
 def assemble(
     documents: list[dict[str, Any]],
     *,
@@ -323,6 +527,10 @@ def assemble(
     synthetic: bool | None = None,
 ) -> dict[str, Any]:
     """Собирает `PolicyModel` и список `unresolved` из результатов парсера и LLM-черновиков.
+
+    Черновики вида `other` (франшиза, срок договора, возврат премии, обязанности) в правила не
+    попадают: они возвращаются отдельным списком `other_notes`. Цитаты, которые нейросеть
+    скопировала почти точно, чинятся (`quote_repaired`), остальные остаются неподтверждёнными.
 
     Параметры:
     - `documents`: список словарей документов `{doc_id, doc_role, clauses, rule_drafts?}`.
@@ -335,8 +543,11 @@ def assemble(
     )
 
     unresolved: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []  # не вошло в модель сознательно: вне КАСКО или «шапка» списка
     all_rules: list[Rule] = []
+    other_notes: list[OtherNote] = []
     used_rule_ids: set[str] = set()
+    used_note_ids: set[str] = set()
     rules_doc_by_clause: dict[str, list[Rule]] = {}
     policy_clause_index: list[tuple[str, Literal["policy", "addendum", "rules"], dict[str, Any]]] = []
 
@@ -368,8 +579,24 @@ def assemble(
         pending_carve_backs: list[tuple[dict[str, Any], dict[str, Any]]] = []
         rejected_clauses: set[str] = set()
 
+        scope_out: set[str] = set()
+        stem_headers: set[str] = set()
+        if doc_role == "rules":
+            by_id, ancestors = _hierarchy(clauses)
+            scope_out = _out_of_scope_clause_ids(by_id, ancestors)
+            stem_headers = _stem_header_ids(by_id, ancestors, {
+                cid for cid, d in draft_pairs
+                if cid not in scope_out and isinstance(d, dict) and d.get("kind") == "exclusion"
+            })
+
         # 1. Сначала собираем coverage и exclusion, чтобы carve_back мог привязаться независимо от порядка.
         for cid, draft in draft_pairs:
+            if cid in scope_out:
+                skipped.append({
+                    "doc_id": doc_id, "clause_id": cid, "reason": "out_of_scope_risk",
+                    "kind": draft.get("kind") if isinstance(draft, dict) else None,
+                })
+                continue
             clause = clauses_by_id.get(cid)
             if clause is None:
                 unresolved.append(_make_unresolved(
@@ -399,14 +626,20 @@ def assemble(
             if kind == "carve_back":
                 pending_carve_backs.append((clause, draft))
                 continue
+            if kind == "other":
+                note = _build_other_note(draft, clause, doc_id, doc_role, used_note_ids, unresolved)
+                if note is not None:
+                    other_notes.append(note)
+                continue
 
-            quote = str(draft.get("quote") or "").strip()
+            quote, quote_verified, quote_repaired = _verify_or_repair_quote(str(draft.get("quote") or ""), clause)
             draft = _keep_unknown_condition(draft, quote, doc_id, clause, unresolved)
             try:
                 source = _build_source_from_clause(doc_id, doc_role, clause, quote)
                 rule_id = _next_rule_id(doc_id, cid, used_rule_ids)
-                quote_verified = _is_quote_in_clause(quote, clause)
-                rule = _validate_rule_payload(draft, rule_id, source, quote_verified)
+                rule = _validate_rule_payload(
+                    draft, rule_id, source, quote_verified, quote_repaired=quote_repaired,
+                )
             except (ValidationError, KeyError, TypeError, ValueError) as exc:
                 unresolved.append(_make_unresolved(
                     "rule",
@@ -452,18 +685,18 @@ def assemble(
                 ))
                 continue
 
-            quote = str(draft.get("quote") or "").strip()
+            quote, quote_verified, quote_repaired = _verify_or_repair_quote(str(draft.get("quote") or ""), clause)
             draft = _keep_unknown_condition(draft, quote, doc_id, clause, unresolved)
             try:
                 source = _build_source_from_clause(doc_id, doc_role, clause, quote)
                 rule_id = _next_rule_id(doc_id, cid, used_rule_ids)
-                quote_verified = _is_quote_in_clause(quote, clause)
                 rule = _validate_rule_payload(
                     draft,
                     rule_id,
                     source,
                     quote_verified,
                     cancels=target_ex.rule_id,
+                    quote_repaired=quote_repaired,
                 )
             except (ValidationError, KeyError, TypeError, ValueError) as exc:
                 unresolved.append(_make_unresolved(
@@ -481,6 +714,24 @@ def assemble(
             doc_rules_by_clause.setdefault(cid, []).append(rule)
             if doc_role == "rules":
                 rules_doc_by_clause.setdefault(cid, []).append(rule)
+
+        # 2а. «Шапку» списка, исключения которой вынесены в подпункты, в правила не берём:
+        # её содержание уже есть в подпунктах. Если к шапке привязана оговорка, оставляем.
+        if stem_headers:
+            cancelled = {r.cancels for r in all_rules if r.cancels}
+            for header_id in sorted(stem_headers):
+                for rule in list(doc_exclusions_by_clause.get(header_id, [])):
+                    if rule.rule_id in cancelled:
+                        continue
+                    all_rules.remove(rule)
+                    doc_exclusions_by_clause[header_id].remove(rule)
+                    doc_rules_by_clause[header_id].remove(rule)
+                    if rule in rules_doc_by_clause.get(header_id, []):
+                        rules_doc_by_clause[header_id].remove(rule)
+                    skipped.append({
+                        "doc_id": doc_id, "clause_id": header_id, "reason": "stem_header",
+                        "kind": "exclusion", "rule_id": rule.rule_id,
+                    })
 
         # 3. Замена пунктов правил пунктами полиса/допсоглашения только по явной ссылке.
         if doc_role in ("policy", "addendum"):
@@ -656,4 +907,6 @@ def assemble(
     return {
         "policy": policy_model,
         "unresolved": unresolved,
+        "other_notes": other_notes,
+        "skipped": skipped,
     }

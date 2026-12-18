@@ -1,0 +1,7 @@
+{
+  "client_policy": {
+    "events": ["road_accident", "theft", "natural", "third_party", "fire"],
+    "sum_insured_rub": 2500000,
+    "deductible": {"kind": "unconditional", "amount_rub": 30000}
+  }
+}

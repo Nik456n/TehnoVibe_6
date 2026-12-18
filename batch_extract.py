@@ -23,12 +23,12 @@ from pydantic import BaseModel, ValidationError
 
 ROOT = Path(__file__).resolve().parent
 PROMPT_PATH = ROOT / "prompt.txt"
-REVIEW_PATH = ROOT / "review.csv"
 RESULTS_DIR = ROOT / "batch_results"
+EVAL_DIR = ROOT / "data" / "model_eval"  # наборы пунктов и файлы ручной проверки
 
 def build_contract():
     """Подключает enum и модели из schema.py и строит JSON Schema для GigaChat."""
-    from schema import Condition, Event, Fact
+    from schema import DRAFT_KINDS, OTHER_TOPICS, Condition, Event, Fact
 
     schema = {
         "type": "object",
@@ -38,7 +38,7 @@ def build_contract():
                 "items": {
                     "type": "object",
                     "properties": {
-                        "kind": {"type": "string", "enum": ["coverage", "exclusion", "carve_back"]},
+                        "kind": {"type": "string", "enum": list(DRAFT_KINDS)},
                         "events": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": [e.value for e in Event]}},
                         "when": {
                             "type": "array",
@@ -53,6 +53,8 @@ def build_contract():
                         },
                         "unparsed_condition": {"type": "string"},
                         "quote": {"type": "string"},
+                        # Только для kind=other; пустая строка = тема не указана.
+                        "topic": {"type": "string", "enum": ["", *OTHER_TOPICS]},
                     },
                     "required": ["kind", "events", "when", "unparsed_condition", "quote"],
                 },
@@ -62,16 +64,27 @@ def build_contract():
     }
 
     class ExtractedRule(BaseModel):
-        kind: Literal["coverage", "exclusion", "carve_back"]
+        kind: Literal["coverage", "exclusion", "carve_back", "other"]
         events: list[Event]
         when: list[Condition]
         unparsed_condition: str
         quote: str
+        topic: Literal["", "deductible", "contract_condition", "premium_refund", "obligation"] = ""
 
     class Extraction(BaseModel):
         rules: list[ExtractedRule]
 
     return schema, Extraction
+
+
+def set_name(input_path: Path) -> str:
+    """clauses_test.txt -> test, clauses_check.txt -> check: у каждого набора свои файлы результатов."""
+    stem = input_path.stem
+    return stem[len("clauses_"):] if stem.startswith("clauses_") else stem
+
+
+def review_path_for(input_path: Path) -> Path:
+    return EVAL_DIR / f"review_{set_name(input_path)}.csv"
 
 
 def normalize(value: str) -> str:
@@ -153,20 +166,24 @@ def call_model(client: Any, model: str, system_prompt: str, point: dict[str, Any
     return result
 
 
-def read_existing_review() -> dict[tuple[str, str], dict[str, str]]:
-    if not REVIEW_PATH.exists():
+def read_existing_review(review_path: Path) -> dict[tuple[str, str], dict[str, str]]:
+    if not review_path.exists():
         return {}
-    with REVIEW_PATH.open(encoding="utf-8-sig", newline="") as f:
+    with review_path.open(encoding="utf-8-sig", newline="") as f:
         return {(r.get("model", ""), r.get("point_id", "")): r for r in csv.DictReader(f)}
 
 
-def write_review(model: str, points: list[dict[str, Any]], results: list[dict[str, Any]]) -> None:
-    old = read_existing_review()
+def write_review(review_path: Path, model: str, points: list[dict[str, Any]], results: list[dict[str, Any]]) -> None:
+    old = read_existing_review(review_path)
     by_id = {p["point_id"]: p for p in points}
     for result in results:
         point = by_id[result["point_id"]]
         key = (model, result["point_id"])
         previous = old.get(key, {})
+        new_rules_json = json.dumps(result["rules"], ensure_ascii=False)
+        # Ручные оценки переносим только если ответ модели не изменился: иначе они относятся к старому прогону.
+        if previous.get("rules_json") != new_rules_json:
+            previous = {}
         doc = point["document"]
         old[key] = {
             "model": model,
@@ -179,11 +196,11 @@ def write_review(model: str, points: list[dict[str, Any]], results: list[dict[st
             "manual_ok": previous.get("manual_ok", ""),
             "issue_type": previous.get("issue_type", ""),
             "review_note": previous.get("review_note", ""),
-            "rules_json": json.dumps(result["rules"], ensure_ascii=False),
+            "rules_json": new_rules_json,
             "error": result["error"],
         }
     fields = ["model", "point_id", "insurer", "clause_id", "pdf_pages", "schema_ok", "quote_found", "manual_ok", "issue_type", "review_note", "rules_json", "error"]
-    with REVIEW_PATH.open("w", encoding="utf-8-sig", newline="") as f:
+    with review_path.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         for key in sorted(old):
@@ -200,6 +217,8 @@ def main() -> int:
     input_path = Path(args.input)
     if not input_path.is_absolute():
         input_path = ROOT / input_path
+        if not input_path.exists() and (EVAL_DIR / args.input).exists():
+            input_path = EVAL_DIR / args.input  # короткое имя набора: clauses_test.txt
     if not input_path.exists():
         parser.error(f"Не найден файл тестовых пунктов: {input_path}")
     if not PROMPT_PATH.exists():
@@ -238,7 +257,8 @@ def main() -> int:
         return 2
 
     safe_model = re.sub(r"[^A-Za-z0-9._-]", "_", args.model)
-    result_path = RESULTS_DIR / f"{safe_model}.json"
+    review_path = review_path_for(input_path)
+    result_path = RESULTS_DIR / f"{safe_model}_{set_name(input_path)}.json"
     payload = {
         "model": args.model,
         "input": input_path.name,
@@ -246,7 +266,7 @@ def main() -> int:
         "results": results,
     }
     result_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    write_review(args.model, points, results)
+    write_review(review_path, args.model, points, results)
 
     schema_fail = sum(not r["schema_ok"] for r in results)
     quote_fail = sum(r["schema_ok"] and not r["quote_found"] for r in results)
@@ -260,8 +280,8 @@ def main() -> int:
     print(f"Секунд (сумма запросов): {total_seconds}")
     print(f"Токенов (сумма): {total_tokens}")
     print(f"Результаты: {result_path.relative_to(ROOT)}")
-    print(f"Таблица ручной проверки: {REVIEW_PATH.name}")
-    print("Заполните manual_ok значениями yes/no и при необходимости issue_type/review_note в review.csv.")
+    print(f"Таблица ручной проверки: {review_path.name}")
+    print(f"Заполните manual_ok значениями yes/no и при необходимости issue_type/review_note в {review_path.name}.")
     return 0
 
 

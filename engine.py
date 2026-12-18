@@ -7,6 +7,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
+from clauses import clause_reference
 from schema import (
     ASSUMED_FACTS,
     ASSUMED_FACTS_OUTSIDE_ROAD_ACCIDENT,
@@ -39,6 +40,22 @@ def _normalize_facts(facts: dict[str, bool] | None) -> dict[str, bool]:
         if not isinstance(value, bool):
             raise ValueError(f"{fact_key}: нужно True, False или None, а не {value!r}")
         normalized[fact_key] = value
+    return normalized
+
+
+def _normalize_confirmed(model: PolicyModel, confirmed: dict[str, bool] | None) -> dict[str, bool]:
+    if not confirmed:
+        return {}
+    known = {r.rule_id for r in model.rules}
+    normalized: dict[str, bool] = {}
+    for rule_id, value in confirmed.items():
+        if rule_id not in known:
+            raise ValueError(f"неизвестное правило: {rule_id}")
+        if value is None:
+            continue
+        if not isinstance(value, bool):
+            raise ValueError(f"{rule_id}: нужно True, False или None, а не {value!r}")
+        normalized[rule_id] = value
     return normalized
 
 
@@ -81,18 +98,31 @@ def _deduplicate_preserve_order(items: list[str]) -> list[str]:
     return list(dict.fromkeys(items))
 
 
+def _open_condition(rule: Rule, confirmed: dict[str, bool]) -> bool:
+    """У правила есть условие, которого нет в словаре обстоятельств, и клиент про него не ответил."""
+    return rule.unparsed_condition is not None and rule.rule_id not in confirmed
+
+
 def _evaluate_rule_condition(
     rule: Rule,
     facts: dict[str, bool],
+    confirmed: dict[str, bool] | None = None,
 ) -> tuple[_RuleEvalStatus, list[str]]:
     """Оценивает условия `when` (И) и наличие `unparsed_condition`.
 
+    `confirmed` — ответы клиента про нераспознанные условия: `rule_id -> выполняется или нет`.
+    Ответ «нет» делает правило неприменимым, ответ «да» снимает `unparsed_condition`.
+
     Возвращает `(status, missing_facts)`:
-    - `"false"`: хотя бы одно известное условие из `when` нарушено;
+    - `"false"`: хотя бы одно известное условие из `when` нарушено (или клиент сказал, что
+      нераспознанное условие не выполняется);
     - `"unknown"`: нарушенных условий нет, но не хватает фактов из `when`;
     - `"unverifiable"`: все условия `when` выполнены, но есть `unparsed_condition`;
     - `"true"`: все условия `when` выполнены и `unparsed_condition` отсутствует.
     """
+    confirmed = confirmed or {}
+    if rule.unparsed_condition is not None and confirmed.get(rule.rule_id) is False:
+        return "false", []
     missing: list[str] = []
     for cond in rule.when:
         fact_name = cond.fact.value
@@ -103,7 +133,7 @@ def _evaluate_rule_condition(
 
     if missing:
         return "unknown", missing
-    if rule.unparsed_condition is not None:
+    if _open_condition(rule, confirmed):
         return "unverifiable", []
     return "true", []
 
@@ -135,6 +165,21 @@ def _rules_relying_on_assumption(
             continue
         result.append(rule)
     return result
+
+
+def _without_pointer_duplicates(rules: list[Rule]) -> list[Rule]:
+    """Убирает правило покрытия, где «условие» — только ссылка на пункт, у которого есть свои правила.
+
+    Так бывает с таблицей рисков листа полиса: «ДТП, п. 4.1». Условия покрытия записаны в самом
+    пункте 4.1, и его правила учитываются отдельно. Сама ссылка условием не является: проверить её
+    нельзя, и она не должна оставлять ответ «зависит», когда пункт 4.1 уже дал ответ.
+    Если пункта с правилами в документе нет (загружен один лист полиса), правило остаётся.
+    """
+    def target(rule: Rule) -> str | None:
+        return clause_reference(rule.unparsed_condition) if rule.unparsed_condition else None
+
+    own_clauses = {r.source.clause_id for r in rules if target(r) is None}
+    return [r for r in rules if target(r) is None or target(r) not in own_clauses]
 
 
 def _clean_amount(value: float) -> int | float:
@@ -186,8 +231,26 @@ def evaluate(
     event: str | Event,
     facts: dict[str, bool] | None,
     loss_rub: float | None = None,
+    confirmed: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
-    """Оценивает страховое событие строго по шагам 1–5 без обращения к LLM."""
+    """Оценивает страховое событие строго по шагам 1–5 без обращения к LLM.
+
+    `confirmed` — ответы клиента про условия, которые программа не смогла разобрать сама
+    (`rule_id -> условие выполняется`). Без них такие условия остаются «проверьте сами».
+    В ответе `missing_conditions` — правила, про условие которых клиента нужно спросить.
+    """
+    result = _evaluate(model, event, facts, loss_rub, _normalize_confirmed(model, confirmed))
+    result.setdefault("missing_conditions", [])
+    return result
+
+
+def _evaluate(
+    model: PolicyModel,
+    event: str | Event,
+    facts: dict[str, bool] | None,
+    loss_rub: float | None,
+    confirmed: dict[str, bool],
+) -> dict[str, Any]:
     event_enum = _normalize_event(event)
     if loss_rub is not None and loss_rub < 0:
         raise ValueError("loss_rub не может быть отрицательным")
@@ -253,6 +316,16 @@ def evaluate(
         if r.rule_id not in overridden_ids and event_enum in r.events
     ]
 
+    for rule in active_event_rules:
+        if rule.unparsed_condition is not None and rule.rule_id in confirmed:
+            trace.append({
+                "step": 2,
+                "check": "condition_confirmed_by_user",
+                "rule_id": rule.rule_id,
+                "clause_id": rule.source.clause_id,
+                "holds": confirmed[rule.rule_id],
+            })
+
     # Значение по умолчанию не должно само приводить к отказу: если какой-то запрет
     # срабатывает именно при нём, это обстоятельство не додумываем, а спрашиваем.
     for rule in active_event_rules:
@@ -263,7 +336,7 @@ def evaluate(
     known_facts = {**assumed, **stated_facts}
 
     # Шаг 2. Есть ли карточка, что такое событие вообще покрывается?
-    coverage_rules = [r for r in active_event_rules if r.kind == "coverage"]
+    coverage_rules = _without_pointer_duplicates([r for r in active_event_rules if r.kind == "coverage"])
     if not coverage_rules:
         trace.append({
             "step": 2,
@@ -286,10 +359,11 @@ def evaluate(
     cov_missing_facts: list[str] = []
     cov_caveats: list[Rule] = []
     cov_depends_rules: list[Rule] = []
+    cov_open_conditions: list[str] = []
     cov_depends = False
 
     for cov in coverage_rules:
-        status, missing = _evaluate_rule_condition(cov, known_facts)
+        status, missing = _evaluate_rule_condition(cov, known_facts, confirmed)
         if status == "true":
             matched_coverage.append(cov)
         elif status == "false":
@@ -298,12 +372,14 @@ def evaluate(
             cov_depends = True
             cov_caveats.append(cov)
             cov_depends_rules.append(cov)
+            cov_open_conditions.append(cov.rule_id)
         else:  # "unknown"
             cov_depends = True
             cov_missing_facts.extend(missing)
             cov_depends_rules.append(cov)
-            if cov.unparsed_condition is not None:
+            if _open_condition(cov, confirmed):
                 cov_caveats.append(cov)
+                cov_open_conditions.append(cov.rule_id)
 
     if not matched_coverage and not cov_depends:
         citations = [
@@ -344,6 +420,7 @@ def evaluate(
     blocking_exclusions: list[Rule] = []
     cancelled_pairs: list[tuple[Rule, Rule]] = []
     missing_facts: list[str] = [] if matched_coverage else list(cov_missing_facts)
+    missing_conditions: list[str] = [] if matched_coverage else list(cov_open_conditions)
     caveat_rule_objs: list[Rule] = [] if matched_coverage else list(cov_caveats)
     depends_reasons: list[dict[str, Any]] = (
         []
@@ -353,12 +430,12 @@ def evaluate(
     has_blocking_uncertainty = not matched_coverage and cov_depends
 
     for ex in exclusions:
-        ex_status, ex_missing = _evaluate_rule_condition(ex, known_facts)
+        ex_status, ex_missing = _evaluate_rule_condition(ex, known_facts, confirmed)
         if ex_status == "false":
             continue
 
         cbs = carve_backs_by_ex.get(ex.rule_id, [])
-        cb_evals = [(cb, *_evaluate_rule_condition(cb, known_facts)) for cb in cbs]
+        cb_evals = [(cb, *_evaluate_rule_condition(cb, known_facts, confirmed)) for cb in cbs]
         true_cbs = [cb for cb, status, _ in cb_evals if status == "true"]
 
         if true_cbs:
@@ -373,7 +450,7 @@ def evaluate(
             })
             continue
 
-        if ex.unparsed_condition is not None:
+        if _open_condition(ex, confirmed):
             # Запрет с нераспознанным условием не запрещает сам по себе, но уходит в caveat_rules.
             caveat_rule_objs.append(ex)
             trace.append({
@@ -404,8 +481,9 @@ def evaluate(
                 for cb, status, cb_missing in pending_cbs:
                     if status == "unknown":
                         missing_facts.extend(cb_missing)
-                    if cb.unparsed_condition is not None:
+                    if _open_condition(cb, confirmed):
                         caveat_rule_objs.append(cb)
+                        missing_conditions.append(cb.rule_id)
                     depends_reasons.append({
                         "rule_id": cb.rule_id,
                         "cancels": ex.rule_id,
@@ -470,6 +548,7 @@ def evaluate(
         return {
             "verdict": Verdict.DEPENDS.value,
             "missing_facts": sorted(set(missing_facts)),
+            "missing_conditions": _deduplicate_preserve_order(missing_conditions),
             "caveat_rules": _deduplicate_preserve_order([r.rule_id for r in caveat_rule_objs]),
             "assumed_facts": assumed_facts,
             "payout_rub": None,
