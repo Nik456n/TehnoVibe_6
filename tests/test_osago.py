@@ -9,7 +9,7 @@ import pytest
 import osago
 from osago import evaluate, load_pack
 
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACK = load_pack()
 
 

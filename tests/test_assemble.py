@@ -6,8 +6,8 @@ import assemble
 import engine
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-CASES = json.loads((HERE / "engine_cases.json").read_text(encoding="utf-8"))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CASES = json.loads((ROOT / "tests" / "fixtures" / "engine_cases.json").read_text(encoding="utf-8"))
 
 
 def _make_mock_documents():

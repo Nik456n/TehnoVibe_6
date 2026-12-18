@@ -8,9 +8,9 @@ import metrics
 import pipeline
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-MOCK_MODEL = PolicyModel.model_validate_json((HERE / "mock_policy.json").read_text(encoding="utf-8"))
-DEMO_DIR = HERE / "demo_data" / "severpolis"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MOCK_MODEL = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
+DEMO_DIR = ROOT / "demo_data" / "severpolis"
 
 
 def test_evaluate_scenarios_accuracy_and_mismatches(tmp_path):
@@ -225,7 +225,7 @@ def test_metrics_cli_prints_both_metrics_and_mismatches(tmp_path):
     proc = subprocess.run(
         [
             sys.executable,
-            str(HERE / "metrics.py"),
+            str(ROOT / "metrics.py"),
             "--demo",
             str(DEMO_DIR),
             "--scenarios",
@@ -257,7 +257,7 @@ def _terms_folder(root: pathlib.Path, doc_id: str) -> None:
     folder = root / doc_id
     folder.mkdir(parents=True)
     for name in ("policy_clauses.json", "policy_terms.json", "meta.json"):
-        (folder / name).write_bytes((HERE / "demo_data" / "tinkoff_2024-07-15" / name).read_bytes())
+        (folder / name).write_bytes((ROOT / "demo_data" / "tinkoff_2024-07-15" / name).read_bytes())
 
 
 def test_client_terms_turn_no_data_into_real_scenario_verdicts(tmp_path):

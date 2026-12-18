@@ -6,8 +6,8 @@ import pytest
 import engine
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-BASE = PolicyModel.model_validate_json((HERE / "mock_policy.json").read_text(encoding="utf-8"))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BASE = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
 QUOTE = "Не является страховым случаем умышленное повреждение ТС страхователем."
 SOURCE = {"doc_id": "mock_rules", "doc_role": "rules", "clause_id": "4.1.1", "page": 6, "quote": QUOTE}
 DRIVER_OK = {"driver_listed": True, "driver_intoxicated": False}

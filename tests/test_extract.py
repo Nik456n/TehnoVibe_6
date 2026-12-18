@@ -8,8 +8,8 @@ import extract
 import pipeline
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-SYNTH_RULES_PDF = HERE / "data" / "synthetic" / "rules.pdf"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SYNTH_RULES_PDF = ROOT / "data" / "synthetic" / "rules.pdf"
 
 
 def _fake_response(content: str, tokens: int = 120):

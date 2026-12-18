@@ -17,7 +17,7 @@ import engine  # noqa: E402
 import presentation  # noqa: E402
 from schema import PolicyModel  # noqa: E402
 
-MOCK = PolicyModel.model_validate_json((ROOT / "mock_policy.json").read_text(encoding="utf-8"))
+MOCK = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
 DRIVER_OK = {"driver_listed": True, "driver_intoxicated": False}
 COVERED_BASE = 100_000
 

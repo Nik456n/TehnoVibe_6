@@ -8,8 +8,8 @@ import engine
 import pipeline
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-DEMO_DIR = HERE / "demo_data" / "severpolis"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DEMO_DIR = ROOT / "demo_data" / "severpolis"
 
 # 18 сценариев из data/synthetic/scenarios.csv (ветка synthetic_policy)
 SYNTHETIC_SCENARIOS = [
@@ -58,7 +58,7 @@ def test_synthetic_scenarios_match(case_id, event, facts, expected_verdict, expe
 
 
 def test_synthetic_scenarios_csv_if_present():
-    csv_path = HERE / "data" / "synthetic" / "scenarios.csv"
+    csv_path = ROOT / "data" / "synthetic" / "scenarios.csv"
     if not csv_path.exists():
         pytest.skip("data/synthetic/scenarios.csv отсутствует в текущей ветке")
 
@@ -81,4 +81,4 @@ def test_synthetic_scenarios_csv_if_present():
 
 def test_missing_folder_raises():
     with pytest.raises(FileNotFoundError):
-        pipeline.analyze(HERE / "demo_data" / "does_not_exist")
+        pipeline.analyze(ROOT / "demo_data" / "does_not_exist")

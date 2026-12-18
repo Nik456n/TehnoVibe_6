@@ -25,7 +25,7 @@ from schema import Event, PolicyModel  # noqa: E402
 from user_terms import DeductibleIn, UserTermsIn, apply_user_terms, is_user_source  # noqa: E402
 
 client = TestClient(server.app)
-MOCK = PolicyModel.model_validate_json((ROOT / "mock_policy.json").read_text(encoding="utf-8"))
+MOCK = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
 DRIVER_OK = {"driver_listed": True, "driver_intoxicated": False, "driver_has_license": True}
 
 
