@@ -6,9 +6,9 @@ import gaps
 import pipeline
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-MOCK_MODEL = PolicyModel.model_validate_json((HERE / "mock_policy.json").read_text(encoding="utf-8"))
-DEMO_DIR = HERE / "demo_data" / "severpolis"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MOCK_MODEL = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
+DEMO_DIR = ROOT / "demo_data" / "severpolis"
 
 
 def test_find_gaps_on_mock_policy_exact_counts():

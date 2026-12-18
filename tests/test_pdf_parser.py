@@ -11,14 +11,14 @@ import pytest
 import assemble
 import pdf_parser
 
-HERE = pathlib.Path(__file__).parent
-SYNTHETIC_RULES_PDF = HERE / "data" / "synthetic" / "rules.pdf"
-SYNTHETIC_POLICY_PDF = HERE / "data" / "synthetic" / "client_policy.pdf"
-DEMO_RULES_JSON = HERE / "demo_data" / "severpolis" / "rules_clauses.json"
-DEMO_POLICY_JSON = HERE / "demo_data" / "severpolis" / "policy_clauses.json"
-INGOS_PDF = HERE / "data" / "raw" / "ingos_2025-05-13.pdf"
-INGOS_GOLD = HERE / "data" / "gold" / "ingos_2025-05-13.csv"
-RESO_PDF = HERE / "data" / "raw" / "reso_2025-02-03.pdf"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SYNTHETIC_RULES_PDF = ROOT / "data" / "synthetic" / "rules.pdf"
+SYNTHETIC_POLICY_PDF = ROOT / "data" / "synthetic" / "client_policy.pdf"
+DEMO_RULES_JSON = ROOT / "demo_data" / "severpolis" / "rules_clauses.json"
+DEMO_POLICY_JSON = ROOT / "demo_data" / "severpolis" / "policy_clauses.json"
+INGOS_PDF = ROOT / "data" / "raw" / "ingos_2025-05-13.pdf"
+INGOS_GOLD = ROOT / "data" / "gold" / "ingos_2025-05-13.csv"
+RESO_PDF = ROOT / "data" / "raw" / "reso_2025-02-03.pdf"
 
 EXPECTED_KEYS = {"clause_id", "parent_id", "title", "text", "page", "refs"}
 
@@ -59,8 +59,8 @@ def test_synthetic_client_policy_pdf_matches_demo_clauses():
 def test_parsed_synthetic_pdfs_assemble_cleanly():
     rules_clauses = pdf_parser.parse(SYNTHETIC_RULES_PDF)
     policy_clauses = pdf_parser.parse(SYNTHETIC_POLICY_PDF)
-    rules_drafts = json.loads((HERE / "demo_data" / "severpolis" / "rules_drafts.json").read_text(encoding="utf-8"))
-    policy_terms = json.loads((HERE / "demo_data" / "severpolis" / "policy_terms.json").read_text(encoding="utf-8"))
+    rules_drafts = json.loads((ROOT / "demo_data" / "severpolis" / "rules_drafts.json").read_text(encoding="utf-8"))
+    policy_terms = json.loads((ROOT / "demo_data" / "severpolis" / "policy_terms.json").read_text(encoding="utf-8"))
 
     res = assemble.assemble([
         {"doc_id": "severpolis_rules", "doc_role": "rules", "clauses": rules_clauses, "rule_drafts": rules_drafts},
@@ -125,7 +125,7 @@ def test_cli_writes_utf8_json(tmp_path):
     proc = subprocess.run(
         # -X utf8: на Windows дочерний Python пишет в канал в кодировке консоли (cp1251),
         # а тест читает вывод как UTF-8. Режим UTF-8 делает кодировку одинаковой везде.
-        [sys.executable, "-X", "utf8", str(HERE / "pdf_parser.py"), str(SYNTHETIC_RULES_PDF), str(out_path)],
+        [sys.executable, "-X", "utf8", str(ROOT / "pdf_parser.py"), str(SYNTHETIC_RULES_PDF), str(out_path)],
         capture_output=True,
         text=True,
         encoding="utf-8",

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ValidationError
 ROOT = Path(__file__).resolve().parent
 PROMPT_PATH = ROOT / "prompt.txt"
 RESULTS_DIR = ROOT / "batch_results"
+EVAL_DIR = ROOT / "data" / "model_eval"  # наборы пунктов и файлы ручной проверки
 
 def build_contract():
     """Подключает enum и модели из schema.py и строит JSON Schema для GigaChat."""
@@ -83,7 +84,7 @@ def set_name(input_path: Path) -> str:
 
 
 def review_path_for(input_path: Path) -> Path:
-    return ROOT / f"review_{set_name(input_path)}.csv"
+    return EVAL_DIR / f"review_{set_name(input_path)}.csv"
 
 
 def normalize(value: str) -> str:
@@ -216,6 +217,8 @@ def main() -> int:
     input_path = Path(args.input)
     if not input_path.is_absolute():
         input_path = ROOT / input_path
+        if not input_path.exists() and (EVAL_DIR / args.input).exists():
+            input_path = EVAL_DIR / args.input  # короткое имя набора: clauses_test.txt
     if not input_path.exists():
         parser.error(f"Не найден файл тестовых пунктов: {input_path}")
     if not PROMPT_PATH.exists():

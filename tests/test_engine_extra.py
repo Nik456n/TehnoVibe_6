@@ -7,9 +7,9 @@ import pytest
 import engine
 from schema import PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-MODEL = PolicyModel.model_validate_json((HERE / "mock_policy.json").read_text(encoding="utf-8"))
-CASES = json.loads((HERE / "engine_cases.json").read_text(encoding="utf-8"))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MODEL = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
+CASES = json.loads((ROOT / "tests" / "fixtures" / "engine_cases.json").read_text(encoding="utf-8"))
 
 
 def _clone_model_data() -> dict:

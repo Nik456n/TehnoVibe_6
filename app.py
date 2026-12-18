@@ -87,9 +87,9 @@ def _read_json(path: pathlib.Path) -> Any:
 
 @lru_cache
 def load_example() -> tuple[PolicyModel, dict[str, str]]:
-    """Учебный пример: демо-данные «СеверПолис», а если их нет, то mock_policy.json."""
+    """Учебный пример: демо-данные «СеверПолис», а если их нет, то data/synthetic/mock_policy.json."""
     if not DEMO.is_dir():
-        model = PolicyModel.model_validate_json((ROOT / "mock_policy.json").read_text(encoding="utf-8"))
+        model = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
         return model, {"policy_file": "Учебный полис КАСКО", "rules_title": "Учебные правила КАСКО",
                        "rules_edition": ""}
     meta = _read_json(DEMO / "meta.json")

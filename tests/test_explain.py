@@ -5,9 +5,9 @@ import explain
 import pipeline
 from schema import Event, PolicyModel
 
-HERE = pathlib.Path(__file__).parent
-MOCK_MODEL = PolicyModel.model_validate_json((HERE / "mock_policy.json").read_text(encoding="utf-8"))
-DEMO_DIR = HERE / "demo_data" / "severpolis"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MOCK_MODEL = PolicyModel.model_validate_json((ROOT / "data" / "synthetic" / "mock_policy.json").read_text(encoding="utf-8"))
+DEMO_DIR = ROOT / "demo_data" / "severpolis"
 
 
 def _iter_document_phrases(exp: dict):

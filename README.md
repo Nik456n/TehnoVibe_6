@@ -1,6 +1,6 @@
 # Анализатор страховых полисов (КАСКО)
 
-Путеводитель по проекту. Задания по людям — в [TASKS.md](TASKS.md).
+Путеводитель по проекту. Задания по людям — в [docs/TASKS.md](docs/TASKS.md).
 
 ## Что делаем
 
@@ -41,7 +41,7 @@ PDF полиса и правил
 №5  аналитик готовит правильные ответы, с которыми сравниваем программу
 ```
 
-«Карточка» — это одно правило из документа: тип, событие, условие, цитата, номер пункта. Формат описан в `schema.py`, заполненные учебные карточки лежат в `mock_policy.json`. Поэтому №3 и №4 могут начинать сразу, не дожидаясь №1 и №2.
+«Карточка» — это одно правило из документа: тип, событие, условие, цитата, номер пункта. Формат описан в `schema.py`, заполненные учебные карточки лежат в `data/synthetic/mock_policy.json`. Поэтому №3 и №4 могут начинать сразу, не дожидаясь №1 и №2.
 
 ## С чего начать (каждому)
 
@@ -57,7 +57,7 @@ Windows:
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python schema.py mock_policy.json
+python schema.py data/synthetic/mock_policy.json
 python -m pytest -q
 ```
 
@@ -67,7 +67,7 @@ macOS и Linux:
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python schema.py mock_policy.json
+python schema.py data/synthetic/mock_policy.json
 python -m pytest -q
 ```
 
@@ -112,17 +112,24 @@ git push -u origin task1-parser
 
 | Файл или папка | Что это | Кто меняет |
 |---|---|---|
-| `TASKS.md` | задания по людям | тимлид |
-| `schema.py` | формат карточек (черновик 0.1) | только вместе, через тимлида |
-| `mock_policy.json` | учебный полис, вымышленный | тимлид |
-| `engine_cases.json`, `test_engine.py` | проверка логики «а если», 16 тестов | тимлид |
-| `probe_gigachat.py` | проверка, что умеет GigaChat | №2 |
-| `requirements.txt` | библиотеки Python | все, по согласованию |
+| корень: `app.py`, `engine.py`, `assemble.py`, `explain.py`, `gaps.py`, `pipeline.py`, `osago.py` и другие `.py` | рабочий код сервиса (плоская структура: так запускается на Render командой `uvicorn app:app`) | по задачам |
+| `schema.py` | формат карточек | только вместе, через тимлида |
+| `extract.py`, `prompt.txt`, `prompt_terms.txt` | чтение пунктов нейросетью и промпты | только вместе, через тимлида |
+| `metrics.py` | замер точности: `python metrics.py --policy-dir reports --terms-dir demo_data --details` | тимлид |
+| `batch_extract.py`, `probe_gigachat.py`, `check_sources.py` | вспомогательные запуски: сравнение моделей, проба GigaChat, проверка источников | №2, №5 |
+| `tests/` | автотесты (`python -m pytest -q`); `tests/fixtures/` — данные только для тестов | все |
+| `web/` | страницы сайта (`index.html`, `osago.html`) | №4, дизайнер |
+| `docs/` | `TASKS.md` (задания по людям), `MODELS.md` (сравнение моделей), `analogous_solutions.md` (аналоги) | тимлид, №5 |
+| `demo_data/` | карточки и параметры учебного и тестовых полисов для демо и замера | тимлид |
+| `data/synthetic/` | вымышленные документы: `mock_policy.json`, `client_policy.pdf`, `rules.pdf`, сценарии | тимлид |
+| `data/gold/` | разметка: правильные ответы | №5 и тимлид |
+| `data/model_eval/` | наборы пунктов `clauses_*.txt` и ручная проверка моделей `review_*.csv` | №2 |
+| `data/osago/` | данные ОСАГО | тимлид |
 | `data/sources.csv` | какие документы берём и откуда | №5 |
 | `data/raw/` | сами PDF правил (в Git не попадают, каждый скачивает по ссылке) | все |
 | `data/private/` | настоящие полисы (папку создать у себя, в Git не попадает) | все |
-| `data/gold/` | разметка: правильные ответы | №5 и тимлид |
-| `reports/` | результаты пробника (в Git не попадают) | №2 |
+| `requirements.txt` | библиотеки Python | все, по согласованию |
+| `reports/` | результаты извлечения (в Git не попадают) | №2 |
 
 ## Чего нельзя класть в репозиторий
 
