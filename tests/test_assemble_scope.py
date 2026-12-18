@@ -131,3 +131,21 @@ def test_other_risk_with_the_word_damage_in_its_name_is_still_other_risk():
     result = build([clause("4.8", text)], {"4.8": {"rules": [draft("exclusion", text)]}})
     assert rule_clauses(result) == []
     assert reasons(result) == [("4.8", "out_of_scope_risk")]
+
+
+def test_parent_id_pointing_to_missing_clause_does_not_crash():
+    """Приложения Ренессанса: у пункта «прил.1 2» родитель «прил.1 1» в списке пунктов отсутствует."""
+    quote = "хищение ТС, если ключи оставлены в ТС"
+    clauses = [
+        clause("прил.1 2", "Не являются страховыми случаями: " + quote, parent="прил.1 1"),
+        clause("прил.1 3", "Не является страховым случаем: повреждение шин.", parent="прил.1 1"),
+        clause("4.1", HEADER_41),
+        clause("4.1.1", LEAF_411, parent="нет такого"),
+    ]
+    drafts = {
+        "прил.1 2": {"rules": [draft("exclusion", quote)]},
+        "4.1.1": {"rules": [draft("exclusion", LEAF_411)]},
+    }
+    result = build(clauses, drafts)
+    assert "прил.1 2" in rule_clauses(result)
+    assert result["skipped"] == []
