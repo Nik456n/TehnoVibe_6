@@ -112,19 +112,18 @@ git push -u origin task1-parser
 
 | Файл или папка | Что это | Кто меняет |
 |---|---|---|
-| корень: `app.py`, `engine.py`, `assemble.py`, `explain.py`, `gaps.py`, `pipeline.py`, `osago.py` и другие `.py` | рабочий код сервиса (плоская структура: так запускается на Render командой `uvicorn app:app`) | по задачам |
+| корень: `app.py`, `engine.py`, `assemble.py`, `explain.py`, `gaps.py`, `pipeline.py` и другие `.py` | рабочий код сервиса (плоская структура: так запускается на Render командой `uvicorn app:app`) | по задачам |
 | `schema.py` | формат карточек | только вместе, через тимлида |
 | `extract.py`, `prompt.txt`, `prompt_terms.txt` | чтение пунктов нейросетью и промпты | только вместе, через тимлида |
 | `metrics.py` | замер точности: `python metrics.py --policy-dir reports --terms-dir demo_data --details` | тимлид |
 | `batch_extract.py`, `probe_gigachat.py`, `check_sources.py` | вспомогательные запуски: сравнение моделей, проба GigaChat, проверка источников | №2, №5 |
 | `tests/` | автотесты (`python -m pytest -q`); `tests/fixtures/` — данные только для тестов | все |
-| `web/` | страницы сайта (`index.html`, `osago.html`) | №4, дизайнер |
+| `web/` | страница сайта (`index.html`) | №4, дизайнер |
 | `docs/` | `TASKS.md` (задания по людям), `MODELS.md` (сравнение моделей), `analogous_solutions.md` (аналоги) | тимлид, №5 |
 | `demo_data/` | карточки и параметры учебного и тестовых полисов для демо и замера | тимлид |
 | `data/synthetic/` | вымышленные документы: `mock_policy.json`, `client_policy.pdf`, `rules.pdf`, сценарии | тимлид |
 | `data/gold/` | разметка: правильные ответы | №5 и тимлид |
 | `data/model_eval/` | наборы пунктов `clauses_*.txt` и ручная проверка моделей `review_*.csv` | №2 |
-| `data/osago/` | данные ОСАГО | тимлид |
 | `data/sources.csv` | какие документы берём и откуда | №5 |
 | `data/raw/` | сами PDF правил (в Git не попадают, каждый скачивает по ссылке) | все |
 | `data/private/` | настоящие полисы (папку создать у себя, в Git не попадает) | все |
