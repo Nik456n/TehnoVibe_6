@@ -475,6 +475,8 @@ def _clause_ancestors(clause_id: str, parent_of: dict[str, str | None], known_id
     seen = {clause_id}
     current = parent_of.get(clause_id)
     while current and current not in seen:
+        if current not in known_ids:
+            break  # parent_id указывает на пункт, которого нет в документе: цепочка на этом кончается
         chain.append(current)
         seen.add(current)
         current = parent_of.get(current)
@@ -497,7 +499,7 @@ def _out_of_scope_clause_ids(by_id: dict[str, dict[str, Any]], ancestors: dict[s
     for cid in by_id:
         state = own[cid]
         if state is None:
-            state = next((own[a] for a in ancestors[cid] if own[a] is not None), None)
+            state = next((own[a] for a in ancestors.get(cid, []) if own.get(a) is not None), None)
         if state is False:
             out.add(cid)
     return out
@@ -512,7 +514,7 @@ def _stem_header_ids(
     headers: set[str] = set()
     for cid in exclusion_clause_ids:
         for ancestor in ancestors.get(cid, []):
-            if str(by_id[ancestor].get("text") or "").rstrip().endswith(":"):
+            if str(by_id.get(ancestor, {}).get("text") or "").rstrip().endswith(":"):
                 headers.add(ancestor)
     return headers
 
