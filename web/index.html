@@ -127,6 +127,16 @@
   .garage-answer{display:grid;gap:10px;margin-top:15px}
   .garage-answer section{background:#f3fff6;color:#173328;border-radius:12px;padding:13px}
   .garage-verdict{color:#107327;font-weight:700;margin:4px 0}
+  dialog.choose{border:0;border-radius:24px;padding:26px;width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;color:var(--text);box-shadow:0 24px 70px #0008}
+  dialog.choose::backdrop{background:#04141acc}
+  dialog.choose h2{margin:0 0 6px;font-size:24px}
+  .choose-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+  .choose-option{display:flex;flex-direction:column;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .choose-option .badge{align-self:flex-start}
+  .choose-option h3{margin:0;font-size:18px}
+  .choose-option p{margin:0}
+  .choose-option .row{margin-top:auto;padding-top:6px}
+  @media(max-width:640px){.choose-grid{grid-template-columns:minmax(0,1fr)}dialog.choose{padding:18px}}
   @media(max-width:900px){.garage-hero{grid-template-columns:minmax(0,1fr);max-width:680px}.garage-stage{height:clamp(225px,58vw,370px)}}
   @media(max-width:440px){.garage-top,.garage-bottom{padding-left:14px;padding-right:14px}.garage-stage{height:225px}.garage-hero{gap:18px}}
 </style>
@@ -148,7 +158,8 @@
 "use strict";
 const app = document.getElementById("app");
 const state = {policy: null, tab: "whatif", event: "road_accident", facts: {}, loss: null,
-               answer: null, showMore: false, showAssumed: false, ask: false, terms: null};
+               answer: null, showMore: false, showAssumed: false, ask: false, terms: null,
+               wantEvent: null, eventNote: null};
 
 /* Все тексты из документов вставляются только как текст, не как HTML. */
 function el(tag, attrs, ...children){
@@ -186,6 +197,59 @@ async function api(url, options){
 const postJson = (url, data) =>
   api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
 
+/* Какое событие показать первым: то, что человек выбрал на автомобиле, если оно есть в его полисе. */
+function startEvent(events, onlySelected){
+  const wanted = state.wantEvent;
+  state.wantEvent = null;
+  state.eventNote = null;
+  const fits = e => onlySelected ? e.selected : e.selected !== false;
+  const chosen = events.find(e => e.code === wanted && fits(e));
+  const first = events.find(fits);
+  if (wanted && !chosen){
+    const asked = events.find(e => e.code === wanted);
+    state.eventNote = `Риск «${asked ? asked.title : wanted}» не отмечен в вашем полисе.` +
+                      (first ? ` Показываем «${first.title}».` : "");
+  }
+  return (chosen || first)?.code || "road_accident";
+}
+const wantedTitle = () => garageScenarios.find(s => s.code === state.wantEvent)?.label;
+
+/* Окно выбора: по какому документу разбирать событие, выбранное на автомобиле. */
+function chooseSource(scenario){
+  const dialog = el("dialog", {class: "choose", "aria-labelledby": "choose-title"});
+  const close = () => dialog.close();
+  const input = el("input", {type: "file", accept: "application/pdf", hidden: true,
+    onchange: e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      state.wantEvent = scenario.code;
+      close();
+      send(file, "policy");
+    }});
+  dialog.append(
+    el("h2", {id: "choose-title"}, `Проверить «${scenario.label}» по полису`),
+    el("p", {class: "muted"}, "Выберите, по какому документу разбирать. Покажем именно это событие."),
+    el("div", {class: "choose-grid"},
+      el("section", {class: "choose-option"},
+        el("span", {class: "badge info"}, "Вымышленный полис"),
+        el("h3", {}, "Учебный пример"),
+        el("p", {}, "Полис и правила придуманы для показа. Это не ваш договор и не юридическая консультация. Результат готов сразу."),
+        el("div", {class: "row"}, button("Открыть учебный пример", async () => {
+          close();
+          await openExample(scenario.code, true);
+        }, "primary"))),
+      el("section", {class: "choose-option"},
+        el("span", {class: "badge ok"}, "Ваш договор"),
+        el("h3", {}, "Свой PDF"),
+        el("p", {}, "Разберём ваш полис КАСКО. Нужен PDF с текстом, не скан. Файл не сохраняется на сервере, но текст пунктов отправляется нейросети GigaChat. Паспортные и другие личные данные лучше убрать заранее."),
+        el("div", {class: "row"}, button("Выбрать PDF", () => input.click(), "blue"), input))),
+    el("div", {class: "row"}, button("Отмена", close, "link")));
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("click", e => { if (e.target === dialog) close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 /* ---------- загрузка ---------- */
 function uploadScreen(kind, error){
   setDemo(false);
@@ -205,7 +269,9 @@ function uploadScreen(kind, error){
     el("p", {class:"muted"}, isRules ? "Выберите PDF с редакцией правил, указанной в договоре."
       : "Узнайте, за что заплатит страховая, и проверьте ответ по пунктам полиса."),
     offline ? el("p", {class:"muted"}, "Локальное демо на учебном полисе. Выберите событие на автомобиле и проверьте результат.")
-            : drop,
+            : [!isRules && wantedTitle() && el("p", {class:"note", role:"status"}, `После разбора покажем событие «${wantedTitle()}».`),
+               drop,
+               !isRules && el("p", {class:"muted"}, "Файл не сохраняется на сервере, но текст пунктов отправляется нейросети GigaChat. Паспортные и другие личные данные лучше убрать заранее.")],
     error && el("div", {class:"error", role:"alert"}, error),
     !offline && el("div", {class:"row"},
       isRules ? button("Отмена", () => state.policy ? documentsScreen() : uploadScreen("policy"))
@@ -554,10 +620,8 @@ function makeGarage(){
   const context = canvas.getContext("2d");
   const view = el("div", {class:"garage-stage"}, canvas, renderModel && model);
   const detail = el("p", {class:"garage-detail", "aria-live":"polite"});
-  const open = button("Проверить по полису", async () => {
-    open.disabled = true;
-    try {await openExample(selected.code, true);}
-    finally {open.disabled = false;}
+  const open = button("Проверить по полису", () => {
+    if (location.protocol !== "file:") chooseSource(selected);
   }, "garage-open");
   const offlineAnswer = el("div", {class:"garage-answer", hidden:true, "aria-live":"polite"});
   const options = el("div", {class:"garage-options", role:"group", "aria-label":"Сценарии КАСКО"});
@@ -705,6 +769,7 @@ function processingScreen(){
 }
 
 async function send(file, kind){
+  const wanted = state.wantEvent;
   processingScreen();
   const form = new FormData();
   form.append("file", file);
@@ -715,8 +780,8 @@ async function send(file, kind){
       state.terms = termsFromPolicy(result);
       /* Риски, сумму и франшизу читаем из полиса сами; клиент проверяет найденное и дополняет не найденное. */
       if (result.policy_id){ termsScreen(); return; }
-      const first = state.policy.events.find(e => e.selected !== false);
-      Object.assign(state, {tab: "plain", event: first?.code || "road_accident", facts: {}, loss: null, answer: null, ask: false});
+      Object.assign(state, {tab: wanted ? "whatif" : "plain", event: startEvent(state.policy.events, false),
+                            facts: {}, loss: null, answer: null, ask: false});
       resultScreen();
       return;
     }
@@ -788,8 +853,7 @@ async function applyTerms(){
   termsBusy = true;
   try{
     state.policy = await postJson(`/policy/${state.policy.policy_id}/terms`, termsRequest(state.terms));
-    const first = state.policy.events.find(e => e.selected);
-    Object.assign(state, {tab: "whatif", event: first?.code || "road_accident", facts: {}, loss: null,
+    Object.assign(state, {tab: "whatif", event: startEvent(state.policy.events, true), facts: {}, loss: null,
                           answer: null, ask: false, showMore: false, showAssumed: false});
     resultScreen();
   }catch(error){
@@ -834,6 +898,7 @@ function termsScreen(error){
              "Риски, сумму и франшизу в нём найти не удалось. Откройте свой полис и отметьте то же самое: " +
              "по этим данным мы ответим на «А если». На экране они будут подписаны «Ваши данные».")]),
     ...(p.terms_notes || []).map(text => el("div", {class: "note", role: "status"}, text)),
+    wantedTitle() && el("p", {class: "muted"}, `После подтверждения откроем событие «${wantedTitle()}».`),
     el("div", {}, el("h3", {}, "Какие риски куплены"),
       el("div", {class: "terms-grid"}, p.events.map(risk)),
       cites.risks && cite(cites.risks),
@@ -859,6 +924,9 @@ function termsScreen(error){
 /* ---------- учебный пример ---------- */
 async function openExample(eventCode, direct = false){
   if (location.protocol === "file:") return;
+  eventCode = eventCode || state.wantEvent;
+  state.wantEvent = null;
+  state.eventNote = null;
   try{
     state.policy = await api("/policy");
     const first = state.policy.events.find(e => e.selected !== false);
@@ -908,6 +976,7 @@ function resultScreen(){
           !state.policy.terms_confirmed && state.policy.policy_id &&
             [" ", button(state.policy.terms_found ? "Проверить условия полиса" : "Указать условия полиса", () => termsScreen(), "link")])]
     : [];
+  if (state.eventNote) notice.push(el("div", {class: "note", role: "status"}, state.eventNote));
   app.replaceChildren(
     el("div", {class: "title-row"},
       el("div", {}, el("h1", {}, "Разбор полиса КАСКО"), el("div", {class: "muted"}, state.policy.files.policy_file)),
@@ -916,7 +985,7 @@ function resultScreen(){
         button("Загрузить другой полис", () => uploadScreen("policy")))),
     ...notice,
     el("nav", {class: "tabs"}, tabs.map(([id, text]) =>
-      button(text, () => { state.tab = id; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
+      button(text, () => { state.tab = id; state.eventNote = null; resultScreen(); }, "chip", {"aria-pressed": String(state.tab === id)}))),
     body);
   if (state.tab === "whatif" && !state.ask && !state.answer) runScenario();
 }
@@ -947,7 +1016,7 @@ function updateAnswer(){
 }
 
 function change(patch){
-  Object.assign(state, patch, {answer: null, showMore: false});
+  Object.assign(state, patch, {answer: null, showMore: false, eventNote: null});
   resultScreen();
 }
 
