@@ -130,7 +130,22 @@ def find_gaps(
             if rule.kind == "exclusion" and _has_condition(rule, Fact.KEYS_OR_DOCS_LEFT_IN_CAR, True):
                 key_exclusions.append((ev, rule))
 
-    if not key_exclusions:
+    # То же ограничение бывает записано как условие покрытия («страховой случай — кража, если ключей
+    # и документов в машине нет», так у СОГАЗ). Оговорки о грабеже при такой записи нет, поэтому это «дыра».
+    key_coverages: list[Rule] = []
+    for rules in active_by_event.values():
+        for rule in rules:
+            if rule.kind == "coverage" and _has_condition(rule, Fact.KEYS_OR_DOCS_LEFT_IN_CAR, False):
+                key_coverages.append(rule)
+
+    if not key_exclusions and key_coverages:
+        items.append(_make_item(
+            "keys_robbery",
+            "Кража или угон покрываются, только если ключи и документы не оставлены в машине",
+            "gap",
+            [_source_citation(cov.source, rule_id=cov.rule_id) for cov in key_coverages],
+        ))
+    elif not key_exclusions:
         items.append(_make_item(
             "keys_robbery",
             "Запрет из-за оставленных ключей или документов не найден",

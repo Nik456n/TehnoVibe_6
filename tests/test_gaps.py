@@ -159,3 +159,39 @@ def test_find_gaps_wired_into_pipeline():
     assert by_id["keys_robbery"]["status"] == "ok"
     assert by_id["certificate"]["status"] == "gap"
     assert by_id["unlisted_driver"]["status"] == "gap"
+
+
+def _mock_without_keys_rules() -> dict:
+    data = MOCK_MODEL.model_dump(mode="json")
+    data["rules"] = [r for r in data["rules"] if r["rule_id"] not in ("ex_keys", "cb_robbery")]
+    return data
+
+
+def test_keys_check_sees_coverage_condition_written_instead_of_exclusion():
+    # У СОГАЗ правило записано не запретом, а условием покрытия: «кража — страховой случай, если ключей в машине нет».
+    data = _mock_without_keys_rules()
+    data["rules"].append({
+        "rule_id": "cov_theft_no_keys",
+        "kind": "coverage",
+        "events": ["theft"],
+        "when": [{"fact": "keys_or_docs_left_in_car", "equals": False}],
+        "source": {
+            "doc_id": "mock_policy",
+            "doc_role": "policy",
+            "clause_id": "3.2.2",
+            "page": 3,
+            "quote": "Страховым случаем является кража при отсутствии в машине ключей и документов.",
+        },
+        "quote_verified": True,
+    })
+    by_id = {item["id"]: item for item in gaps.find_gaps(PolicyModel.model_validate(data))}
+    item = by_id["keys_robbery"]
+    assert item["status"] == "gap"
+    assert [c["rule_id"] for c in item["citations"]] == ["cov_theft_no_keys"]
+    assert "ключи" in item["title"]
+
+
+def test_keys_check_without_any_keys_rule_stays_no_data():
+    by_id = {item["id"]: item for item in gaps.find_gaps(PolicyModel.model_validate(_mock_without_keys_rules()))}
+    assert by_id["keys_robbery"]["status"] == "no_data"
+    assert by_id["keys_robbery"]["citations"] == []
