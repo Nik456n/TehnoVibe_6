@@ -124,7 +124,7 @@ python metrics.py --policy-dir reports --terms-dir demo_data --details
 | `batch_extract.py`, `probe_gigachat.py`, `check_sources.py` | вспомогательные запуски: сравнение моделей, проба GigaChat, проверка источников |
 | `tests/` | автотесты; `tests/fixtures/` — данные только для тестов |
 | `web/` | страница сайта |
-| `docs/` | [TASKS.md](docs/TASKS.md) (задания по людям), [MODELS.md](docs/MODELS.md) (сравнение моделей), [analogous_solutions.md](docs/analogous_solutions.md) (аналоги), [TEAM.md](docs/TEAM.md) (как работаем в команде) |
+| `docs/` | [MODELS.md](docs/MODELS.md) (сравнение моделей), [analogous_solutions.md](docs/analogous_solutions.md) (аналоги) |
 | `demo_data/` | карточки и параметры учебного и тестовых полисов для демо и замера |
 | `data/synthetic/` | вымышленные документы: `mock_policy.json`, `client_policy.pdf`, `rules.pdf`, сценарии |
 | `data/gold/` | разметка: правильные ответы ([описание](data/gold/README.md)) |
@@ -146,7 +146,3 @@ python metrics.py --policy-dir reports --terms-dir demo_data --details
 Полис клиента в демо и замере вымышленный (`demo_data/`): все пять рисков выбраны, сумма 2 500 000 ₽, безусловная франшиза 30 000 ₽, водитель в списке один. Это не утверждение о реальных договорах страховщиков.
 
 Сравнение с аналогами: [docs/analogous_solutions.md](docs/analogous_solutions.md).
-
-## Для команды
-
-Как клонировать, вести ветки и что нельзя класть в репозиторий: [docs/TEAM.md](docs/TEAM.md).
