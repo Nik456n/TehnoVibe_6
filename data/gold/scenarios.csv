@@ -1,5 +1,5 @@
 case_id;doc_id;event;facts;expected_verdict;clause_id;comment
-sogaz_road_accident_not_covered;sogaz_2023-03-27;road_accident;driver_intoxicated=да;not_covered;5.2;"Водитель находился в состоянии опьянения; обстоятельство прямо предусмотрено правилами."
+sogaz_road_accident_not_covered;sogaz_2023-03-27;road_accident;driver_intoxicated=да;not_covered;4.4.1 пп. «а»;"Водитель находился в состоянии опьянения; обстоятельство прямо предусмотрено правилами."
 sogaz_natural_depends;sogaz_2023-03-27;natural;authority_certificate=да;depends;3.2.1.1;Требуется установить конкретное природное явление и наличие соответствующего риска в договоре.
 sogaz_fire_depends;sogaz_2023-03-27;fire;authority_certificate=да;depends;3.2.1.1;"Причина пожара не входит в допустимые facts; без неё нельзя определить покрытие."
 sogaz_third_party_depends;sogaz_2023-03-27;third_party;authority_certificate=да;depends;3.2.1.1;Оставлен только authority_certificate=да: обстоятельства и условия ответственности третьего лица не заданы разрешёнными facts, поэтому однозначный вердикт невозможен.
